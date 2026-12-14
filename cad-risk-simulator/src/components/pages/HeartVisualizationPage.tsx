@@ -2,6 +2,8 @@
 import { useSimStore } from '../../store/simStore';
 import HeartScene from '../HeartVisualization/HeartScene';
 import EcgStrip from '../HeartVisualization/EcgStrip';
+import { CadModelCard } from '../HeartVisualization/CadModelCard';
+import { AGE_FROM_RANGE, cadFromStore } from '../../ml/cadModel';
 import {
   animAt,
   buildProgression,
@@ -22,20 +24,10 @@ type Mode = 'patient' | 'manual';
 
 const MAX_YEARS = 25;
 
-// middle of each age band the profile stores
-const AGE_FROM_RANGE: Record<string, number> = {
-  '<30': 25,
-  '30-39': 35,
-  '40-49': 45,
-  '50-59': 55,
-  '60-69': 65,
-  '70-79': 75,
-  '80+': 82,
-};
-
 const BASIS_TEXT: Record<Basis, string> = {
   'ct-angiogram': 'CT angiogram stenosis grade from the report',
   'calcium-score': 'Coronary calcium score sets the band; the risk factors place it within the band',
+  'cad-model': 'CAD model (trained on angiography): 50%+ chance of CAD shows the moderate band; below that the risk factors place it under 50% narrowing. An illustration, not a finding',
   'risk-factors': 'Risk factors only (no imaging): an illustration, not a finding',
 };
 
@@ -164,7 +156,17 @@ export function HeartVisualizationPage() {
     };
   }, [patientProfile, params, labInputs, apoBPanel, cac, fai, stenosisSeverity, extracted]);
 
-  const progression = useMemo(() => buildProgression(inputs, whatIf), [inputs, whatIf]);
+  // Trained CAD model (src/ml/cadModel.ts): same inputs and function as the store's main score
+  const cad = useMemo(
+    () => cadFromStore({ patientProfile, params, labInputs, uploadedReport }),
+    [patientProfile, params, labInputs, uploadedReport],
+  );
+  const cadProbability = cad.probability ?? undefined;
+
+  const progression = useMemo(
+    () => buildProgression({ ...inputs, cadProbability }, whatIf),
+    [inputs, cadProbability, whatIf],
+  );
 
   const progress =
     mode === 'manual'
@@ -436,6 +438,20 @@ export function HeartVisualizationPage() {
           </div>
 
           <div className="hv-col">
+            <CadModelCard
+              result={cad}
+              drivesStage={progression.basis === 'cad-model'}
+              overriddenBy={
+                progression.basis === 'ct-angiogram'
+                  ? 'the CT angiogram grade'
+                  : progression.basis === 'calcium-score'
+                    ? 'the calcium score'
+                    : undefined
+              }
+              ageFromBand={extracted?.age === undefined}
+              liveVitals={extracted?.systolic === undefined || extracted?.heartRate === undefined}
+            />
+
             <div className="card">
               <h3>Live readout</h3>
               <div className="hv-metrics">
@@ -531,8 +547,9 @@ export function HeartVisualizationPage() {
           <summary>About this model</summary>
           <p>
             Educational 3D model. The stages illustrate the values entered; they are not a diagnosis or a measured stenosis. A CT angiogram grade sets
-            today's narrowing when the report has one; otherwise a calcium score does; otherwise the risk factors give an illustrative picture. The
-            risk factors always set how fast it worsens if nothing changes. Cut-offs follow common guideline bands and the scaling needs clinical
+            today's narrowing when the report has one; otherwise a calcium score does; otherwise the CAD model's probability does (50% or more shows
+            the moderate band, never severe without imaging; below 50% the risk factors place it under 50% narrowing); if it can't give a result,
+            the risk factors give an illustrative picture. The risk factors always set how fast it worsens if nothing changes. Cut-offs follow common guideline bands and the scaling needs clinical
             review. Confirmed artery location and stenosis require imaging and clinical validation.
           </p>
         </details>

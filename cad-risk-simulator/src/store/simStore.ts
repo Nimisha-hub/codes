@@ -12,6 +12,7 @@ import { create } from 'zustand';
 import { MockParams } from '../hal/MockSensorSources';
 import { PhysiologicalSnapshot } from '../fusion';
 import { RiskResult } from '../riskEngine';
+import { cadBand, cadFromStore, type CadResult } from '../ml/cadModel';
 import { SensorStatus, SensorType } from '../hal/ISensorSource';
 import { SCENARIO_PRESETS, PresetCategory, ScenarioPreset, ECGRhythm } from '../presets';
 import { PTTDerivedBPResult } from '../features';
@@ -47,7 +48,8 @@ export interface RiskTrendPoint {
   scenarioId?: string;
 }
 
-const STORAGE_KEY_RISK_TREND = 'arohan_cad_risk_trend_history';
+// v2: scores are the CAD model's % (Dec 2026); a new key keeps old rule-engine history out
+const STORAGE_KEY_RISK_TREND = 'arohan_cad_risk_trend_history_v2';
 const MAX_TREND_HISTORY = 20;
 
 function loadStoredRiskTrend(): RiskTrendPoint[] {
@@ -60,6 +62,19 @@ function loadStoredRiskTrend(): RiskTrendPoint[] {
   } catch {
     return [];
   }
+}
+
+/** Rule-engine result -> main result with the trained CAD model's score and band. */
+function withCadModel(rule: RiskResult, cad: CadResult): RiskResult {
+  const base = { ...rule, ruleScore: rule.score, ruleBand: rule.band };
+  if (cad.probability === null) return { ...base, source: 'rule-engine' };
+  return {
+    ...base,
+    source: 'cad-model',
+    cadProbability: cad.probability,
+    score: Math.round(cad.probability * 100),
+    band: cadBand(cad.probability),
+  };
 }
 
 function saveStoredRiskTrend(trend: RiskTrendPoint[]) {
@@ -227,6 +242,8 @@ export interface SimState {
   // ── Live Pipeline Data ────────────────────────────────────────────────────
   snapshot: PhysiologicalSnapshot | null;
   riskResult: RiskResult | null;
+  /** Full result of the trained CAD model (probability, filled-in inputs, factors) */
+  cadResult: CadResult | null;
   sensorStatus: Record<SensorType, SensorStatus>;
 
   // ── Waveform Buffers (last N points) ──────────────────────────────────────
@@ -459,6 +476,7 @@ export const useSimStore = create<SimState>((set, get) => ({
   pttDerivedBP: null,
   snapshot: null,
   riskResult: null,
+  cadResult: null,
   sensorStatus: { ecg: 'simulated', ppg: 'simulated', bp: 'simulated', stress: 'simulated' },
   ecgBuffer: [],
   ppgBuffer: [],
@@ -843,7 +861,7 @@ export const useSimStore = create<SimState>((set, get) => ({
     });
   },
 
-  updatePipelineData: (snapshot, risk, status, ecgWaveform, ppgWaveform, ppgTriglycerides, _unusedDiseaseSubScores) => {
+  updatePipelineData: (snapshot, ruleRisk, status, ecgWaveform, ppgWaveform, ppgTriglycerides, _unusedDiseaseSubScores) => {
     const now = Date.now();
     const newECG: WaveformPoint[] = ecgWaveform.slice(0, 100).map((v, i) => ({
       t: waveformTicker * 100 + i,
@@ -856,6 +874,11 @@ export const useSimStore = create<SimState>((set, get) => ({
     waveformTicker++;
 
     set((s) => {
+      // The trained CAD model sets the main score and band; the rule engine's result is
+      // kept as ruleScore / ruleBand / contributions for its breakdown pages.
+      const cad = cadFromStore(s);
+      const risk = withCadModel(ruleRisk, cad);
+
       // Update risk history responsibly (no duplicate spamming, real scenario changes, waiting intervals)
       const currentScore = Math.round(risk.score);
       const currentScenarioId = s.activeProfile?.id ?? (s.activeProfile ? 'preset' : 'custom');
@@ -939,6 +962,7 @@ export const useSimStore = create<SimState>((set, get) => ({
       return {
         snapshot,
         riskResult: risk,
+        cadResult: cad,
         sensorStatus: status,
         ecgBuffer: [...s.ecgBuffer, ...newECG].slice(-300),
         ppgBuffer: [...s.ppgBuffer, ...newPPG].slice(-150),

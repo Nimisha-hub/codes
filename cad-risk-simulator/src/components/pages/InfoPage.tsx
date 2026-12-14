@@ -75,7 +75,7 @@ function AboutCADContent() {
       <div className="info-block">
         <h2 className="info-heading">HOW THIS PLATFORM WORKS</h2>
         <p className="info-paragraph">
-          It fuses <InfoKeyword>5 signals</InfoKeyword> through a <InfoKeyword>7-layer pipeline</InfoKeyword> to generate a <InfoKeyword>0–100 CAD risk score</InfoKeyword>.
+          It fuses <InfoKeyword>5 signals</InfoKeyword> through a <InfoKeyword>7-layer pipeline</InfoKeyword> and a <InfoKeyword>trained CAD model</InfoKeyword> estimates the <InfoKeyword>chance of CAD (%)</InfoKeyword>; the rule-based 0–100 score is kept as a breakdown.
         </p>
       </div>
     </div>
@@ -324,11 +324,10 @@ const FORMULAS: FormulaItem[] = [
   {
     id: 15,
     category: 'RISK SCORING',
-    name: '15. CAD Risk Score',
-    formula: 'Score = \\min\\left(100, \\sum_{i=1}^{8} (w_i \\times SubIndex_i)\\right)',
-    source: 'Source: Internal weighted composite model',
-    isPlaceholder: true,
-    badgeLabel: 'NOT LITERATURE-BACKED — WEIGHTS ARE SELF-DEFINED',
+    name: '15. Chance of CAD (main score)',
+    formula: 'P(CAD) = \\frac{1}{1 + e^{-(\\beta_0 + \\sum_{i=1}^{11} \\beta_i z_i)}}',
+    source:
+      'Source: logistic regression trained on Z-Alizadeh Sani (UCI 411, CC BY 4.0), 303 patients, CAD = 50%+ narrowing on angiography; held-out ROC-AUC 0.92 (46 patients). Bands: under 20% Low, 20-49% Moderate, 50%+ High. The rule-based composite (sum of weighted sub-indices, self-defined weights) is kept on the Risk Engine page.',
   },
   {
     id: 16,

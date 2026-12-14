@@ -250,18 +250,14 @@ export function buildPatientReportData(state?: SimState): PatientReportData {
     alternativeRows[0].probability += probDiff;
   }
 
-  // 6. Score Meaning
+  // 6. Score Meaning (score = the trained CAD model's chance of CAD, bands from CAD_BANDS)
   let meaning = '';
-  if (currentScore <= 20) {
-    meaning = 'Your cardiovascular risk indicators are within healthy reference ranges.';
-  } else if (currentScore <= 40) {
-    meaning = 'Some cardiovascular risk factors are mildly elevated. Routine monitoring is advised.';
-  } else if (currentScore <= 60) {
-    meaning = 'Multiple risk factors are moderately elevated. Medical review is recommended.';
-  } else if (currentScore <= 80) {
-    meaning = 'Several cardiovascular risk factors are significantly elevated. Prompt medical consultation is strongly advised.';
+  if (riskBand === 'Low') {
+    meaning = 'The trained model gives a low chance of coronary artery disease for the values entered.';
+  } else if (riskBand === 'Moderate') {
+    meaning = 'Some of the values entered point to coronary artery disease. Monitoring and addressing the modifiable risk factors is advised.';
   } else {
-    meaning = 'Your risk profile indicates critical elevation across multiple cardiovascular parameters. Immediate medical evaluation is required.';
+    meaning = 'Coronary artery disease is more likely than not for the values entered. Medical review is recommended.';
   }
 
   // 7. Contributors
@@ -531,15 +527,7 @@ export function buildPatientReportData(state?: SimState): PatientReportData {
     risk: {
       score: currentScore,
       band: riskBand,
-      category: currentScore <= 20
-        ? 'Very Low Risk'
-        : currentScore <= 40
-          ? 'Low Risk'
-          : currentScore <= 60
-            ? 'Moderate Risk'
-            : currentScore <= 80
-              ? 'High Risk'
-              : 'Critical Risk',
+      category: riskBand === 'High' ? 'High Risk' : riskBand === 'Moderate' ? 'Moderate Risk' : 'Low Risk',
       confidence: riskConfidence,
       meaning,
       whoRiskBand: s.riskResult?.whoRiskBand?.band,

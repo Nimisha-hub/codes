@@ -8,11 +8,13 @@
  * Order of evidence for where the artery is today:
  *   1. CT angiogram stenosis grade (if the report has one)
  *   2. Coronary calcium score (> 0), nudged a little by the risk factors
- *   3. Risk factors alone (blood pressure, lipids, glucose, lifestyle, age)
+ *   3. CAD model probability (src/ml/cadModel.ts, runs in the browser), if it has a result
+ *   4. Risk factors alone (blood pressure, lipids, glucose, lifestyle, age)
  * The risk factors always set how fast it worsens "if nothing changes".
  */
 
 import { crossSection, distalFlowPct } from './risk'
+import { CAD_BANDS } from '../../../ml/cadModel'
 
 export type Smoking = 'never' | 'former' | 'current'
 export type Activity = 'sedentary' | 'moderate' | 'active'
@@ -48,6 +50,8 @@ export interface ProgressionInputs {
   /** pericoronary fat attenuation index (HU); above -70.1 means inflamed */
   fai?: number
   stenosisSeverity?: StenosisGrade
+  /** P(CAD) from src/ml/cadModel.ts (CAD = at least 50% narrowing on angiography) */
+  cadProbability?: number
 }
 
 export type FactorStatus = 'normal' | 'borderline' | 'high' | 'very-high' | 'low' | 'present' | 'missing'
@@ -61,7 +65,7 @@ export interface Factor {
   modifiable: boolean
 }
 
-export type Basis = 'ct-angiogram' | 'calcium-score' | 'risk-factors'
+export type Basis = 'ct-angiogram' | 'calcium-score' | 'cad-model' | 'risk-factors'
 
 export interface WhatIf {
   quitSmoking?: boolean
@@ -363,6 +367,10 @@ export function buildProgression(inputs: ProgressionInputs, whatIf: WhatIf = {})
     const [lo, hi] = inputs.cac >= 400 ? [0.7, 0.84] : inputs.cac >= 100 ? [0.5, 0.69] : [0.1, 0.49]
     const within = clamp01(burden / 16)
     current = sForDiameterNarrowing(lo + (hi - lo) * within)
+  } else if (inputs.cadProbability !== undefined && Number.isFinite(inputs.cadProbability)) {
+    basis = 'cad-model'
+    current = cadModelCurrent(inputs.cadProbability, current)
+    if (inputs.priorCVD) current = Math.max(current, S_MODERATE)
   }
 
   // how fast it worsens: modifiable factors count fully, fixed ones a little
@@ -372,6 +380,21 @@ export function buildProgression(inputs: ProgressionInputs, whatIf: WhatIf = {})
   const ratePerYear = 0.003 + 0.009 * (mod + 0.3 * fixed)
 
   return { factors, burden, basis, current, ratePerYear }
+}
+
+/**
+ * Today's narrowing when the CAD model answered. The model was trained on angiography,
+ * where CAD means 50%+ narrowing, so it answers one question: is there 50%+ narrowing?
+ *   P >= CAD_BANDS.high (0.5): moderate band, 50% at P = 0.5 up to 69% at P = 1. It can't
+ *                            tell moderate from severe, so without imaging never more.
+ *   P <  0.5:                the risk factors place it, kept under 50% narrowing.
+ * Illustrative mapping; needs clinical review.
+ */
+export function cadModelCurrent(p: number, riskFactorCurrent: number): number {
+  const q = clamp01(p)
+  const { high } = CAD_BANDS
+  if (q >= high) return sForDiameterNarrowing(0.5 + 0.19 * ((q - high) / (1 - high)))
+  return Math.min(riskFactorCurrent, sForDiameterNarrowing(0.49))
 }
 
 // ---------- progress -> what the 3D scene shows ----------

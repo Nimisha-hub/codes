@@ -81,6 +81,18 @@ export interface RiskResult {
    * Lp(a) is genetically determined and cannot be estimated from sensor data.
    */
   lpa?: number;
+
+  /**
+   * Where `score` and `band` come from. 'cad-model': the trained CAD model
+   * (src/ml/cadModel.ts), score = P(CAD) x 100, band from CAD_BANDS. 'rule-engine':
+   * this hand-weighted score (only when the model has no result). Set by the store.
+   */
+  source?: 'cad-model' | 'rule-engine';
+  /** This rule engine's own 0-100 score and band (contributions add up to it). */
+  ruleScore?: number;
+  ruleBand?: RiskBand;
+  /** P(CAD) 0-1 from the trained model, when it had a result. */
+  cadProbability?: number;
 }
 
 // ─── Patient Profile Context for Scoring ──────────────────────────────────────

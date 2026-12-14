@@ -188,11 +188,12 @@ export function DashboardHome({ onOpenLabReport }: DashboardHomeProps) {
             {band} Risk
           </span>
           <span className="dash-stat-sub" style={{ color: 'var(--text-secondary)', fontSize: '11px', lineHeight: '1.45', maxWidth: '200px' }}>
+            {riskResult?.source === 'cad-model' ? `${Math.round(score)}% chance of CAD (trained model). ` : ''}
             {band === 'Low'
               ? 'Current cardiovascular risk indicators are generally within the low-risk range.'
               : band === 'Moderate'
                 ? 'Some risk factors are elevated. Close monitoring and lifestyle adjustments are recommended.'
-                : 'Multiple risk factors are significantly elevated. Urgent clinical review is recommended.'}
+                : 'CAD is more likely than not on the current inputs. Clinical review is recommended.'}
           </span>
         </div>
 

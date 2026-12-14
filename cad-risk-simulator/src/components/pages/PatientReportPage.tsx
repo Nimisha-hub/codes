@@ -10,6 +10,7 @@
  * - Fully reactive to existing Zustand store data via buildPatientReportData.
  */
 
+import { CAD_BANDS, CAD_BAND_LEGEND } from '../../ml/cadModel';
 import React, { useState, useRef, useMemo, useEffect } from 'react';
 import html2canvas from 'html2canvas';
 import { jsPDF } from 'jspdf';
@@ -454,7 +455,7 @@ export function PatientReportPage() {
 Patient ID: ${patient.id}
 Report Date: ${patient.reportDate}
 AI Diagnosis: ${diagnosis.condition} (${diagnosis.confidence}% confidence)
-Current Risk Score: ${risk.score}/100 (${risk.category})
+Chance of CAD (trained model): ${risk.score}% (${risk.category})
 Risk Trend: ${trend.direction === 'ascending' ? '↑ Increasing' : trend.direction === 'descending' ? '↓ Improving' : '→ Stable'}
 Disease Progression: ${progression.currentStage}
 Principal Driver: ${contributors.slice(0, 2).map(c => c.label).join(' + ')}`;
@@ -464,12 +465,11 @@ Principal Driver: ${contributors.slice(0, 2).map(c => c.label).join(' + ')}`;
     setTimeout(() => setCopied(false), 2500);
   };
 
+  // same bands as the rest of the dashboard (CAD_BANDS)
   const getScoreColor = (score: number) => {
-    if (score <= 20) return 'var(--risk-low)';
-    if (score <= 40) return 'var(--cyan)';
-    if (score <= 60) return 'var(--risk-moderate)';
-    if (score <= 80) return 'var(--accent)';
-    return 'var(--risk-high)';
+    if (score >= CAD_BANDS.high * 100) return 'var(--risk-high)';
+    if (score >= CAD_BANDS.moderate * 100) return 'var(--risk-moderate)';
+    return 'var(--risk-low)';
   };
 
   return (
@@ -683,37 +683,27 @@ Principal Driver: ${contributors.slice(0, 2).map(c => c.label).join(' + ')}`;
         <section className="pr-card pr-section pr-card-large">
           <div className="pr-section-header-title">4. PRECISION CARDIOVASCULAR RISK SCORE</div>
           <div className="pr-risk-score-display">
-            <div className="pr-risk-score-title">Current Risk Score:</div>
+            <div className="pr-risk-score-title">From the trained CAD model:</div>
             <div className="pr-risk-score-value font-mono" style={{ color: getScoreColor(risk.score) }}>
-              {risk.score} <span className="pr-risk-max">/ 100</span>
+              {risk.score}<span className="pr-risk-max">% chance of CAD</span>
             </div>
             <div className="pr-risk-band-tag font-semibold" style={{ color: getScoreColor(risk.score) }}>
               {risk.category}
             </div>
           </div>
 
-          <div className="pr-risk-category-tiers">
-            <div className={`pr-tier-item ${risk.score <= 20 ? 'active' : ''}`}>
-              <span className="pr-tier-range">0–20</span>
-              <span className="pr-tier-label">Very Low Risk</span>
-            </div>
-            <div className={`pr-tier-item ${risk.score > 20 && risk.score <= 40 ? 'active' : ''}`}>
-              <span className="pr-tier-range">21–40</span>
-              <span className="pr-tier-label">Low Risk</span>
-            </div>
-            <div className={`pr-tier-item ${risk.score > 40 && risk.score <= 60 ? 'active' : ''}`}>
-              <span className="pr-tier-range">41–60</span>
-              <span className="pr-tier-label">Moderate Risk</span>
-            </div>
-            <div className={`pr-tier-item ${risk.score > 60 && risk.score <= 80 ? 'active' : ''}`}>
-              <span className="pr-tier-range">61–80</span>
-              <span className="pr-tier-label">High Risk</span>
-            </div>
-            <div className={`pr-tier-item ${risk.score > 80 ? 'active' : ''}`}>
-              <span className="pr-tier-range">81–100</span>
-              <span className="pr-tier-label">Critical Risk</span>
-            </div>
+          <div className="pr-risk-category-tiers" style={{ gridTemplateColumns: 'repeat(3, 1fr)' }}>
+            {CAD_BAND_LEGEND.map((b) => (
+              <div key={b.band} className={`pr-tier-item ${risk.band === b.band ? 'active' : ''}`}>
+                <span className="pr-tier-range">{b.range}</span>
+                <span className="pr-tier-label">{b.band} Risk</span>
+              </div>
+            ))}
           </div>
+          <p style={{ fontSize: '11px', color: 'var(--text-tertiary)', marginTop: '8px' }}>
+            Chance of coronary artery disease (50%+ narrowing on angiography) from a model trained on patients referred for angiography, so it
+            reads higher than for the general population. Research prototype, not for clinical use.
+          </p>
         </section>
 
         {/* 5. WHAT DOES THIS SCORE MEAN? + KEY CONTRIBUTORS */}
@@ -939,8 +929,8 @@ Principal Driver: ${contributors.slice(0, 2).map(c => c.label).join(' + ')}`;
               <span className="pr-exec-val"><strong>{diagnosis.condition}</strong> ({diagnosis.confidence}% confidence)</span>
             </div>
             <div className="pr-exec-row">
-              <span className="pr-exec-label">Current Risk Score:</span>
-              <span className="pr-exec-val font-mono"><strong>{risk.score} / 100</strong> ({risk.category})</span>
+              <span className="pr-exec-label">Chance of CAD:</span>
+              <span className="pr-exec-val font-mono"><strong>{risk.score}%</strong> ({risk.category})</span>
             </div>
             <div className="pr-exec-row">
               <span className="pr-exec-label">Risk Trend:</span>

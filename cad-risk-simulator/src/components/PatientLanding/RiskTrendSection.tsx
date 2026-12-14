@@ -1,5 +1,6 @@
 import React from 'react';
 import { useSimStore } from '@/store/simStore';
+import { CAD_BANDS } from '@/ml/cadModel';
 import {
   ResponsiveContainer,
   LineChart,
@@ -18,9 +19,8 @@ export function RiskTrendSection() {
   const hasAppliedReport = uploadedReport?.status === 'applied';
   const isCustomScenario = (activeProfile && activeProfile.category !== 'healthy') || hasAppliedReport;
 
-  const currentScore = isCustomScenario
-    ? Math.max(0, Math.min(100, Math.round(riskResult?.score ?? 19)))
-    : 19;
+  // current chance of CAD from the trained model (no more fixed 19% for healthy presets)
+  const currentScore = Math.max(0, Math.min(100, Math.round(riskResult?.score ?? 0)));
 
   // Day-wise 7-Day Historical Data
   const chartData = [
@@ -52,8 +52,8 @@ export function RiskTrendSection() {
         <ResponsiveContainer width="100%" height={180}>
           <LineChart data={chartData} margin={{ top: 15, right: 15, left: -20, bottom: 5 }}>
             <CartesianGrid stroke="#F1F5F9" vertical={false} strokeDasharray="3 3" />
-            <ReferenceLine y={25} stroke="#E2E8F0" strokeDasharray="3 3" />
-            <ReferenceLine y={50} stroke="#E2E8F0" strokeDasharray="3 3" />
+            <ReferenceLine y={CAD_BANDS.moderate * 100} stroke="#E2E8F0" strokeDasharray="3 3" />
+            <ReferenceLine y={CAD_BANDS.high * 100} stroke="#E2E8F0" strokeDasharray="3 3" />
 
             <XAxis
               dataKey="day"

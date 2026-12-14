@@ -81,8 +81,8 @@ export function CadRiskTrendBar() {
       {/* ── Header Row ────────────────────────────────────────────── */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
         <div className="cad-risk-trend-left">
-          <span className="cad-risk-trend-title">7-DAY CARDIOVASCULAR RISK TREND</span>
-          <span className="cad-risk-trend-score tabular-nums">{Math.round(score)}</span>
+          <span className="cad-risk-trend-title">7-DAY CAD RISK TREND</span>
+          <span className="cad-risk-trend-score tabular-nums">{Math.round(score)}%</span>
           <span className="cad-risk-trend-band" style={{ color: bandColor }}>
             {band}
           </span>
@@ -97,7 +97,7 @@ export function CadRiskTrendBar() {
             fontFamily: 'var(--font-mono)',
           }}>
             <span style={{ color: 'var(--text-secondary)' }}>
-              {startScore} → {currentScore}
+              {startScore}% → {currentScore}%
             </span>
             <span style={{
               color: change > 2 ? 'var(--risk-high)' : change < -2 ? 'var(--risk-low)' : 'var(--text-secondary)',
