@@ -83,7 +83,9 @@ export function RiskEnginePage() {
   const snapshot = useSimStore(s => s.snapshot);
   const riskResult = useSimStore(s => s.riskResult);
 
-  const score = riskResult?.score ?? 0;
+  // this page breaks down the rule engine, so it shows the rule engine's own score
+  // (the dashboard's main score is the trained CAD model's chance of CAD)
+  const score = riskResult?.ruleScore ?? riskResult?.score ?? 0;
 
   return (
     <div className="re-page">
@@ -92,6 +94,10 @@ export function RiskEnginePage() {
         <h1 className="re-page-title">CORONARY ARTERY DISEASE (CAD) RISK ENGINE</h1>
         <p className="re-page-subtitle">
           Weighted composite model — rule-based, INTERHEART-referenced
+        </p>
+        <p className="re-page-subtitle" style={{ marginTop: 4 }}>
+          Shown for reference: the dashboard's main score is now the trained CAD model
+          {riskResult?.source === 'cad-model' ? ` (${riskResult.score}% chance of CAD)` : ''}.
         </p>
       </div>
 

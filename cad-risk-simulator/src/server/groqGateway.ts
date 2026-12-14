@@ -283,7 +283,7 @@ export async function handleGroqExplanationRequest(
         success: true,
         source: 'mock',
         model: 'simulated-groq-mock',
-        text: `Simulated Clinical Narrative: The calculated cardiovascular risk score of ${scoreData.riskScore} places the patient in the ${scoreData.riskBand} tier, influenced by key findings (${scoreData.topContributors.join(', ')}).`,
+        text: `Simulated Clinical Narrative: The estimated ${scoreData.riskScore}% chance of coronary artery disease places the patient in the ${scoreData.riskBand} tier, influenced by key findings (${scoreData.topContributors.join(', ')}).`,
       }));
     } else {
       const mockMap: Record<string, string> = {};
@@ -317,7 +317,7 @@ export async function handleGroqExplanationRequest(
   let userPrompt = '';
 
   if (type === 'score_meaning') {
-    systemPrompt = `You are a clinical cardiovascular report assistant. Provide exactly 2-3 concise sentences in simple language explaining what this cardiovascular risk score means for the patient.
+    systemPrompt = `You are a clinical cardiovascular report assistant. Provide exactly 2-3 concise sentences in simple language explaining what this result means for the patient. The result is a trained model's estimated chance (in %) of coronary artery disease, defined as 50% or more narrowing of a coronary artery on angiography; the model was trained on patients referred for angiography, so it reads higher than for the general population.
 Rules:
 - 2 to 3 concise sentences only.
 - Use only the provided data (score, band, top contributors).
@@ -326,7 +326,7 @@ Rules:
 - Do NOT invent new diagnoses or give unsupported medical certainty.
 - Remain concise and clinical.`;
 
-    userPrompt = `Risk Score: ${scoreData.riskScore} / 100\nRisk Category: ${scoreData.riskBand}\nTop Contributors: ${scoreData.topContributors.join(', ')}`;
+    userPrompt = `Chance of CAD: ${scoreData.riskScore}%\nRisk Category: ${scoreData.riskBand}\nTop Contributors: ${scoreData.topContributors.join(', ')}`;
   } else {
     systemPrompt = `You are a clinical cardiovascular report assistant. For each provided parameter, write exactly ONE short, plain-language explanation (10-18 words) of why it contributes to cardiovascular risk.
 Example:

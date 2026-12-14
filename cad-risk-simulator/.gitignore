@@ -32,3 +32,6 @@ __pycache__/
 *$py.class
 ml/models/ecg/*.keras
 ml/models/ecg/*.npz
+
+# CAD model training data (ml/cad_lr/train_cad_lr.py): never commit patient data
+ml/cad_lr/data/

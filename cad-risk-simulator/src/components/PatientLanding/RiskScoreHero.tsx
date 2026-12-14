@@ -1,6 +1,7 @@
 import React from 'react';
 import { useSimStore } from '@/store/simStore';
 import { Info } from 'lucide-react';
+import { CAD_BANDS } from '@/ml/cadModel';
 
 export function RiskScoreHero() {
   const riskResult = useSimStore((s) => s.riskResult);
@@ -9,13 +10,13 @@ export function RiskScoreHero() {
   const uploadedReport = useSimStore((s) => s.uploadedReport);
   const hasAppliedReport = uploadedReport?.status === 'applied';
 
-  // Score derivation: default to 19% as specified in baseline
-  const isCustomScenario = (activeProfile && activeProfile.category !== 'healthy') || hasAppliedReport;
-  const score = isCustomScenario ? Math.max(0, Math.min(100, Math.round(riskResult?.score ?? 19))) : 19;
+  // The trained CAD model's chance of CAD (store: riskResult.score = P x 100)
+  const score = Math.max(0, Math.min(100, Math.round(riskResult?.score ?? 0)));
+  const fromModel = riskResult?.source === 'cad-model';
 
-  // Risk band determination
-  const isHigh = score > 50;
-  const isMod = score >= 25 && score <= 50;
+  // Same bands as the rest of the dashboard (CAD_BANDS: under 20 / 20-49 / 50+)
+  const isHigh = score >= CAD_BANDS.high * 100;
+  const isMod = !isHigh && score >= CAD_BANDS.moderate * 100;
   const bandLabel = isHigh ? 'High Risk' : isMod ? 'Moderate Risk' : 'Low Risk';
   const bandColor = isHigh ? '#EF4444' : isMod ? '#F59E0B' : '#12B76A';
   const bandBg = isHigh ? '#FEF2F2' : isMod ? '#FFFBEB' : '#ECFDF3';
@@ -111,7 +112,9 @@ export function RiskScoreHero() {
         </h3>
 
         <p className="overview-risk-meaning-p">
-          This score represents the cardiovascular risk estimated by the current simulation using the available physiological and patient data. A higher score indicates greater simulated cardiovascular risk.
+          {fromModel
+            ? 'This is the chance of coronary artery disease (50%+ narrowing of a coronary artery) estimated by a trained model from the patient data entered. It was trained on patients referred for angiography, so it reads higher than for the general population.'
+            : 'This score represents the cardiovascular risk estimated by the current simulation using the available physiological and patient data. A higher score indicates greater simulated cardiovascular risk.'}
         </p>
 
         <p className="overview-risk-meaning-p">
@@ -120,7 +123,11 @@ export function RiskScoreHero() {
 
         <div className="overview-risk-footer-note">
           <Info className="overview-risk-info-icon" />
-          <span>Based on physiological vitals, lipid profiles, and simulated clinical history.</span>
+          <span>
+            {fromModel
+              ? 'Based on age, sex, blood pressure, heart rate, blood sugar, triglycerides, smoking, family history and chest pain. Research prototype, not for clinical use.'
+              : 'Based on physiological vitals, lipid profiles, and simulated clinical history.'}
+          </span>
         </div>
       </div>
     </div>

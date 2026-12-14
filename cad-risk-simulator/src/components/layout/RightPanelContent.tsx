@@ -13,6 +13,7 @@
 
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { PieChart, Pie, Cell, ResponsiveContainer } from 'recharts';
+import { CAD_BAND_LEGEND, CAD_MODEL_INFO } from '../../ml/cadModel';
 import { useSimStore } from '../../store/simStore';
 import { AnimatedScore, AnimatedNumber } from '@/components/ui/AnimatedNumber';
 import { classifyBP } from '../../lib/bpRanges';
@@ -80,10 +81,13 @@ function RiskArcGauge({ score, band }: { score: number; band: string }) {
         />
       </svg>
       <div className="rp-arc-center">
-        <AnimatedScore
-          value={score}
-          className="rp-arc-score tabular-nums"
-        />
+        <div style={{ display: 'flex', alignItems: 'baseline' }}>
+          <AnimatedScore
+            value={score}
+            className="rp-arc-score tabular-nums"
+          />
+          <span style={{ fontFamily: 'var(--font-mono)', fontSize: '18px', fontWeight: 700, color: 'var(--text-secondary)' }}>%</span>
+        </div>
         <span className="rp-arc-band-label" style={{ color }}>
           {getRiskBandLabel(band)}
         </span>
@@ -140,7 +144,8 @@ function ContributionsSection() {
     return values.filter(item => item.value > 0);
   }, [riskResult]);
 
-  const scoreDisplay = Math.round(riskResult?.score ?? 0);
+  // contributions are the rule engine's, so the centre shows its own score
+  const scoreDisplay = Math.round(riskResult?.ruleScore ?? riskResult?.score ?? 0);
 
   const renderSliceLabel = ({ cx, cy, midAngle, innerRadius, outerRadius, percent, name }: any) => {
     if (percent < 0.05) return null; // Hide labels on tiny slices (<5%) to prevent visual clutter
@@ -604,15 +609,20 @@ export function RightPanelContent() {
   const band = riskResult?.band ?? 'Low';
   const score = riskResult?.score ?? 0;
   const lipidConf = riskResult?.lipidConfidence ?? 1.0;
+  const fromModel = riskResult?.source === 'cad-model';
 
   return (
     <div className="rp-content">
       {/* ── Section 1: CAD Risk Score ──────────────────────────────── */}
       <section className="rp-section rp-section-gauge">
-        <span className="rp-section-label">CORONARY ARTERY DISEASE (CAD) RISK SCORE</span>
+        <span className="rp-section-label">
+          {fromModel ? 'CHANCE OF CORONARY ARTERY DISEASE (CAD)' : 'CORONARY ARTERY DISEASE (CAD) RISK SCORE'}
+        </span>
         <RiskArcGauge score={score} band={band} />
         <span className="rp-confidence tabular-nums">
-          Confidence: {Math.round(lipidConf * 100)}%
+          {fromModel
+            ? `Trained model · held-out ROC-AUC ${CAD_MODEL_INFO.heldoutAuroc.toFixed(2)}`
+            : `Rule-based score · confidence ${Math.round(lipidConf * 100)}%`}
         </span>
         {/* Risk Score Meaning Summary */}
         <div
@@ -631,18 +641,30 @@ export function RightPanelContent() {
             What This Means
           </div>
           <div style={{ color: 'var(--text-primary)', marginBottom: '8px' }}>
-            {band === 'Low'
-              ? 'Based on the current simulator inputs, the calculated score falls within the Low Risk category. Current cardiovascular risk indicators are generally within the normal range.'
-              : band === 'Moderate'
-                ? 'The calculated score indicates Moderate Risk. Some contributing factors are elevated and may warrant closer monitoring or lifestyle modifications.'
-                : 'The calculated score indicates High Risk. Multiple contributing factors are significantly elevated. Urgent clinical evaluation is recommended.'}
+            {fromModel
+              ? `The trained model estimates a ${score}% chance of CAD (50%+ narrowing of a coronary artery on angiography) from the current inputs. ${
+                  band === 'Low'
+                    ? 'Few of the features it learned from point to CAD.'
+                    : band === 'Moderate'
+                      ? 'Some features point to CAD; worth monitoring and addressing the modifiable risk factors.'
+                      : 'CAD is more likely than not; clinical evaluation is advisable.'
+                }`
+              : band === 'Low'
+                ? 'Based on the current simulator inputs, the calculated score falls within the Low Risk category. Current cardiovascular risk indicators are generally within the normal range.'
+                : band === 'Moderate'
+                  ? 'The calculated score indicates Moderate Risk. Some contributing factors are elevated and may warrant closer monitoring or lifestyle modifications.'
+                  : 'The calculated score indicates High Risk. Multiple contributing factors are significantly elevated. Urgent clinical evaluation is recommended.'}
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '3px', fontSize: '10px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>0–20</span><span>Very Low</span></div>
-            <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>21–40</span><span>Low</span></div>
-            <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>41–60</span><span>Moderate</span></div>
-            <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>61–80</span><span>High</span></div>
-            <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>81–100</span><span>Critical</span></div>
+            {CAD_BAND_LEGEND.map((b) => (
+              <div key={b.band} style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <span>{b.range}</span>
+                <span>{b.band}</span>
+              </div>
+            ))}
+          </div>
+          <div style={{ fontSize: '10px', color: 'var(--text-tertiary)', marginTop: '6px' }}>
+            Trained on cath-lab patients, so it reads higher than for the general population. Research prototype, not for clinical use.
           </div>
         </div>
       </section>
@@ -652,7 +674,7 @@ export function RightPanelContent() {
 
       {/* ── Section 2: Contributions ──────────────────────────────── */}
       <section className="rp-section rp-section-contributions">
-        <span className="rp-section-label">CONTRIBUTIONS</span>
+        <span className="rp-section-label">RULE-BASED CONTRIBUTIONS</span>
         <ContributionsSection />
       </section>
     </div>

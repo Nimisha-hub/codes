@@ -59,7 +59,7 @@ function generateLogsFromState(
     id: ++logIdCounter,
     time,
     type: 'SYSTEM',
-    message: `Pipeline cycle complete · score=${riskResult.score} band=${riskResult.band}`,
+    message: `Pipeline cycle complete · CAD model ${riskResult.score}% (${riskResult.band}) · rule score ${riskResult.ruleScore ?? '—'}/100 (${riskResult.ruleBand ?? '—'})`,
   });
 
   // Log sensor fusion confidence
@@ -88,18 +88,18 @@ function generateLogsFromState(
         id: ++logIdCounter,
         time,
         type: scoreDelta > 0 ? 'ALERT' : 'INFO',
-        message: `Risk score ${scoreDelta > 0 ? '▲' : '▼'} ${Math.abs(scoreDelta)} pts → ${riskResult.score} (${riskResult.band})`,
+        message: `Chance of CAD ${scoreDelta > 0 ? '▲' : '▼'} ${Math.abs(scoreDelta)} pts → ${riskResult.score}% (${riskResult.band})`,
       });
     }
   }
 
   // High risk alerts
-  if (riskResult.score >= 65) {
+  if (riskResult.band === 'High') {
     entries.push({
       id: ++logIdCounter,
       time,
       type: 'ALERT',
-      message: `HIGH RISK threshold exceeded · composite score ${riskResult.score}/100`,
+      message: `HIGH RISK band · chance of CAD ${riskResult.score}%`,
     });
   }
 
