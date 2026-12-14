@@ -171,6 +171,7 @@ const NAV_GROUPS: NavGroup[] = [
       { id: 'echonext', label: 'EchoNext CNN', icon: IconBrain },
       { id: 'riskengine', label: 'Risk Engine', icon: IconGauge },
       { id: 'fusion', label: 'Fusion Layers', icon: IconLayers },
+      { id: 'heart3d', label: '3D Heart Visualization', icon: IconHeart },
       { id: 'healthytip', label: 'Healthy Tip', icon: IconHeart },
       { id: 'simlogs', label: 'Sim Logs', icon: IconList },
       { id: 'history', label: 'History', icon: IconClock },
