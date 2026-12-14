@@ -1,0 +1,165 @@
+/* Import AFTER heart-visualization.css. Only adds/overrides, nothing removed. */
+
+.heart-visualization {
+  --accent: #2563eb;
+  --ok: #16a34a;
+  --warn: #d97706;
+  --bad: #dc2626;
+  background:
+    radial-gradient(1200px 500px at 85% -10%, #dbeafe 0%, transparent 60%),
+    radial-gradient(900px 500px at -10% 10%, #e0f2fe 0%, transparent 55%),
+    #f1f6fd;
+  min-height: 100%;
+  font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+
+/* ---------- header ---------- */
+.heart-visualization .hv-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+  margin-bottom: 18px;
+}
+.heart-visualization .hv-title { display: flex; align-items: center; gap: 12px; }
+.heart-visualization .hv-title svg { flex: none; }
+.heart-visualization .hv-title h1 { margin: 0; font-size: 1.6rem; line-height: 1.1; letter-spacing: -0.02em; color: #0f2a52; }
+.heart-visualization .hv-title p { margin: 4px 0 0; font-size: 0.82rem; color: var(--muted); max-width: 560px; }
+.heart-visualization .hv-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.heart-visualization .hv-btn {
+  display: inline-flex; align-items: center; gap: 8px; padding: 10px 16px; border-radius: 12px;
+  font-weight: 600; font-size: 0.85rem; cursor: pointer; border: 1px solid var(--line);
+  background: #fff; color: var(--navy); box-shadow: 0 2px 8px rgba(27, 58, 99, 0.06);
+  transition: transform 0.15s, box-shadow 0.15s;
+}
+.heart-visualization .hv-btn:hover { transform: translateY(-1px); box-shadow: 0 8px 18px rgba(27, 58, 99, 0.12); }
+.heart-visualization .hv-btn:focus-visible,
+.heart-visualization .hv-pill:focus-visible,
+.heart-visualization .hv-stage:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.heart-visualization .hv-btn.primary-btn { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+/* ---------- layout ---------- */
+.heart-visualization .hv-top {
+  display: grid; grid-template-columns: 290px minmax(0, 1fr) 330px; gap: 18px; align-items: start;
+}
+.heart-visualization .hv-bottom {
+  display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 18px; margin-top: 18px; align-items: start;
+}
+.heart-visualization .hv-col { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+@media (max-width: 1250px) {
+  .heart-visualization .hv-top { grid-template-columns: 290px minmax(0, 1fr); }
+  .heart-visualization .hv-top > .hv-col:last-child { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 900px) {
+  .heart-visualization .hv-top,
+  .heart-visualization .hv-bottom { grid-template-columns: 1fr; }
+  .heart-visualization .hv-top > .hv-col:last-child { grid-template-columns: 1fr; }
+}
+
+/* ---------- cards ---------- */
+.heart-visualization .card {
+  border: 1px solid #e3ebf8;
+  box-shadow: 0 1px 0 #fff inset, 0 12px 32px rgba(27, 58, 99, 0.07);
+  background: rgba(255, 255, 255, 0.92);
+}
+.heart-visualization .card h3 {
+  display: flex; align-items: center; gap: 9px; font-size: 1rem; font-weight: 700; color: #0f2a52;
+}
+.heart-visualization .card h3 .ic {
+  width: 26px; height: 26px; display: grid; place-items: center; border-radius: 8px; background: #e3edfd; color: var(--accent);
+}
+.heart-visualization .card h3 .ic svg { width: 15px; height: 15px; }
+.heart-visualization .card h3 small { margin-left: auto; font-weight: 500; font-size: 0.72rem; color: var(--muted); }
+
+/* 3D card hint */
+.heart-visualization .hv-hint { margin: -6px 0 12px; font-size: 0.76rem; color: var(--muted); }
+.heart-visualization .hv-views { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; justify-content: center; }
+.heart-visualization .hv-pill {
+  padding: 8px 14px; border-radius: 10px; border: 1px solid #d4def0; background: #fff; color: var(--navy);
+  font-size: 0.82rem; font-weight: 500; cursor: pointer; transition: background 0.15s, border-color 0.15s;
+}
+.heart-visualization .hv-pill:hover { background: #f1f6fd; }
+.heart-visualization .hv-pill[aria-pressed='true'] { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+
+/* ---------- overview ---------- */
+.heart-visualization .hv-rows { display: grid; gap: 2px; }
+.heart-visualization .hv-row {
+  display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 9px 2px;
+  border-bottom: 1px dashed #e3ebf8; font-size: 0.84rem;
+}
+.heart-visualization .hv-row:last-child { border-bottom: 0; }
+.heart-visualization .hv-row span { color: var(--muted); }
+.heart-visualization .hv-row b { color: #0f2a52; text-align: right; overflow-wrap: anywhere; }
+.heart-visualization .chip {
+  display: inline-block; font-size: 0.68rem; font-weight: 700; padding: 3px 9px; border-radius: 999px;
+}
+.heart-visualization .chip.ok { background: #dcfce7; color: #166534; }
+.heart-visualization .chip.off { background: #f1f5f9; color: #64748b; }
+
+/* ---------- factors (clinical parameters) ---------- */
+.heart-visualization .hv-factor {
+  display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px; padding: 8px 10px;
+  border: 1px solid #e6edf8; border-radius: 12px; background: #fff;
+}
+.heart-visualization .hv-factor.drives { border-color: #f6c9c9; background: #fffafa; }
+.heart-visualization .hv-factor .l { font-size: 0.72rem; color: var(--muted); }
+.heart-visualization .hv-factor .v { font-weight: 700; font-size: 0.92rem; color: #0f2a52; }
+.heart-visualization .hv-factor .tags2 { display: flex; gap: 6px; align-items: center; }
+
+/* ---------- stage readout ---------- */
+.heart-visualization .hv-readout { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; margin-top: 14px; }
+.heart-visualization .hv-readout .metric { min-height: 0; padding: 10px 12px; }
+.heart-visualization .hv-readout .metric strong { font-size: 1.1rem; }
+.heart-visualization .hv-note { font-size: 0.78rem; color: #64748b; margin: 10px 0 0; line-height: 1.5; }
+
+/* ---------- gauge ---------- */
+.heart-visualization .hv-gauge { position: relative; width: 190px; margin: 4px auto 0; }
+.heart-visualization .hv-gauge svg { display: block; width: 100%; }
+.heart-visualization .hv-gauge .num {
+  position: absolute; left: 0; right: 0; bottom: 4px; text-align: center; line-height: 1;
+}
+.heart-visualization .hv-gauge .num b { font-size: 2.4rem; letter-spacing: -0.03em; color: #0f2a52; }
+.heart-visualization .hv-gauge .num small { font-size: 0.85rem; color: var(--muted); }
+.heart-visualization .hv-band { text-align: center; margin-top: 6px; font-weight: 700; font-size: 0.9rem; }
+
+/* ---------- donut ---------- */
+.heart-visualization .hv-donut-wrap { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.heart-visualization .hv-donut { position: relative; width: 130px; height: 130px; flex: none; }
+.heart-visualization .hv-donut svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.heart-visualization .hv-donut .mid { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; line-height: 1.1; }
+.heart-visualization .hv-donut .mid b { font-size: 1.5rem; color: #0f2a52; }
+.heart-visualization .hv-donut .mid small { font-size: 0.65rem; color: var(--muted); }
+.heart-visualization .hv-legend { display: grid; gap: 6px; flex: 1; min-width: 140px; font-size: 0.78rem; }
+.heart-visualization .hv-legend div { display: flex; align-items: center; gap: 8px; }
+.heart-visualization .hv-legend i { width: 9px; height: 9px; border-radius: 50%; flex: none; }
+.heart-visualization .hv-legend span { flex: 1; color: #334155; }
+.heart-visualization .hv-legend b { color: #0f2a52; font-variant-numeric: tabular-nums; }
+
+/* ---------- progression ---------- */
+.heart-visualization .hv-stages { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; margin-top: 14px; }
+@media (max-width: 1100px) { .heart-visualization .hv-stages { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.heart-visualization .hv-stage {
+  display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 6px 12px;
+  border-radius: 14px; border: 1px solid #e3ebf8; background: #fff; text-align: center; font: inherit; color: inherit;
+  transition: transform 0.15s, box-shadow 0.15s, border-color 0.15s;
+}
+.heart-visualization button.hv-stage { cursor: pointer; }
+.heart-visualization button.hv-stage:hover { transform: translateY(-2px); box-shadow: 0 8px 18px rgba(27, 58, 99, 0.1); }
+.heart-visualization .hv-stage.on { border-width: 2px; background: #f8fbff; box-shadow: 0 10px 22px rgba(27, 58, 99, 0.12); }
+.heart-visualization .hv-stage .n { font-size: 0.68rem; font-weight: 700; letter-spacing: 0.02em; }
+.heart-visualization .hv-stage .t { font-size: 0.78rem; font-weight: 600; color: #0f2a52; line-height: 1.2; }
+.heart-visualization .hv-stage svg { width: 100%; height: auto; }
+
+.heart-visualization .hv-intensity { height: 8px; border-radius: 999px; background: linear-gradient(90deg, #16a34a, #eab308, #ea580c, #dc2626, #7f1d1d); position: relative; margin: 8px 0 2px; }
+.heart-visualization .hv-intensity i {
+  position: absolute; top: -4px; width: 16px; height: 16px; border-radius: 50%; background: #fff; border: 3px solid #0f2a52;
+  transform: translateX(-50%); transition: left 0.4s;
+}
+
+.heart-visualization .hv-callout { padding: 12px 14px; margin-top: 14px; background: #f1f6fd; border-radius: 12px; font-size: 0.82rem; color: #334155; display: grid; gap: 4px; }
+.heart-visualization .hv-sub { margin: 18px 0 4px; font-size: 0.9rem; color: #0f2a52; }
+.heart-visualization .hv-checks { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 6px; margin-top: 8px; }
+.heart-visualization .hv-checks label { display: flex; gap: 8px; align-items: center; font-size: 0.82rem; }
+.heart-visualization .hv-scrub { display: block; margin-top: 16px; font-weight: 600; font-size: 0.88rem; color: #0f2a52; }
+.heart-visualization .hv-btnrow { display: flex; gap: 8px; margin-top: 6px; flex-wrap: wrap; }
+
+@media (prefers-reduced-motion: reduce) {
+  .heart-visualization * { transition: none !important; animation: none !important; }
+}

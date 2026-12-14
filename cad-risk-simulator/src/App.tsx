@@ -1,4 +1,4 @@
-/**
+﻿/**
  * CAD Risk Simulator â€” Medical Monitor Dashboard
  * ===============================================
  * Design: Black minimalist professional monitoring UI.
@@ -32,6 +32,7 @@ import { SimLogsPage } from '@/components/pages/SimLogsPage';
 import { InfoPage } from '@/components/pages/InfoPage';
 import { HistoryPage } from '@/components/pages/HistoryPage';
 import { EchoNextArchitecturePage } from '@/components/pages/EchoNextArchitecturePage';
+import { HeartVisualizationPage } from '@/components/pages/HeartVisualizationPage';
 import { MagneticButton } from '@/components/ui/magnetic-button';
 import { PatientLandingPage } from '@/components/PatientLanding/PatientLandingPage';
 
@@ -317,6 +318,7 @@ export default function App() {
         {activeNav === 'echonext' && <EchoNextArchitecturePage />}
         {activeNav === 'riskengine' && <RiskEnginePage />}
         {activeNav === 'fusion' && <FusionLayersPage />}
+        {activeNav === 'heart3d' && <HeartVisualizationPage />}
         {activeNav === 'healthytip' && <HealthyTipsPage />}
         {activeNav === 'simlogs' && <SimLogsPage />}
         {activeNav === 'history' && <HistoryPage />}
