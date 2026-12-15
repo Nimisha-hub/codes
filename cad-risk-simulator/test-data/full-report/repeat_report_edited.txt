@@ -1,0 +1,6 @@
+SAMPLE DIAGNOSTICS CENTRE - BENGALURU   (SYNTHETIC TEST REPORT - NOT A REAL PATIENT)
+Patient Name : Mrs. Meera Nair                  Age/Sex : 58 Y / F
+UHID : SYN-2026-0458                            Report Date : 15/12/2026
+
+Total Cholesterol             251        mg/dL      < 200
+HDL Cholesterol               41         mg/dL      > 50

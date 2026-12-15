@@ -100,7 +100,12 @@ export function usePipeline() {
         };
 
         // Layer 5: CAD Risk Engine (incorporates INTERHEART weights, PTT BP & WHO Risk Chart)
-        const risk = scoreFromSnapshot(snapshot, patientProfile);
+        // Measured lipids (lab entry, report or preset) replace the PPG estimates for scoring;
+        // the snapshot keeps the PPG estimates, which Live Waveforms shows labelled as estimates.
+        const scored = labInputs.trigsManuallySet
+          ? { ...snapshot, totalCholesterol: labInputs.totalCholesterol, triglycerides: labInputs.triglycerides }
+          : snapshot;
+        const risk = scoreFromSnapshot(scored, patientProfile);
 
         // Write to store (Layer 7 reads from here).
         // Note: Disease-specific sub-scores are maintained deterministically by simStore

@@ -156,8 +156,9 @@ interface LabReportSummaryProps {
 }
 
 export function LabReportSummary({ onClose }: LabReportSummaryProps) {
-  const { snapshot, apoBPanel, labInputs, patientProfile } = useSimStore(
+  const { snapshot: rawSnapshot, apoBPanel, labInputs, patientProfile, reportedApoBRatio } = useSimStore(
     useShallow((s) => ({
+      reportedApoBRatio: s.uploadedReport?.extractedFields?.apoBApoa1Ratio,
       snapshot:       s.snapshot,
       apoBPanel:      s.apoBPanel,
       labInputs:      s.labInputs,
@@ -166,6 +167,10 @@ export function LabReportSummary({ onClose }: LabReportSummaryProps) {
   );
 
   const { apoB, ldl, nonHDL, friedewaldValid } = apoBPanel;
+  // measured lipids (lab entry, report or preset) take the place of the PPG estimates
+  const snapshot = rawSnapshot && labInputs.trigsManuallySet
+    ? { ...rawSnapshot, totalCholesterol: labInputs.totalCholesterol, triglycerides: labInputs.triglycerides }
+    : rawSnapshot;
 
   const bmi = useMemo(() => {
     const h = patientProfile?.height ?? 170;
@@ -173,7 +178,7 @@ export function LabReportSummary({ onClose }: LabReportSummaryProps) {
     return parseFloat((w / Math.pow(h / 100, 2)).toFixed(1));
   }, [patientProfile]);
 
-  const apoBApoa1Ratio = parseFloat((apoB / Math.max(1, labInputs.hdl * 2.0)).toFixed(2));
+  const apoBApoa1Ratio = reportedApoBRatio ?? parseFloat((apoB / Math.max(1, labInputs.hdl * 2.0)).toFixed(2));
 
   return (
     <>

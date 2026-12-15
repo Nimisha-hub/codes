@@ -1,0 +1,49 @@
+SAMPLE DIAGNOSTICS CENTRE - BENGALURU   (SYNTHETIC TEST REPORT - NOT A REAL PATIENT)
+Patient Name : Mrs. Meera Nair                  Age/Sex : 58 Y / F
+UHID : SYN-2026-0458                            Report Date : 14/12/2026
+Ref. By : Dr. A. Kumar (fictional)
+
+VITALS
+Blood Pressure                148/92     mmHg
+Heart Rate                    84         bpm
+BMI                           29.4       kg/m2
+
+LIPID PROFILE
+Test                          Result     Units      Bio. Ref. Interval
+Total Cholesterol             236        mg/dL      < 200
+HDL Cholesterol               41         mg/dL      > 50
+LDL Cholesterol               152        mg/dL      < 100
+VLDL Cholesterol              43         mg/dL      < 30
+Triglycerides                 214        mg/dL      < 150
+
+ADVANCED CARDIAC MARKERS
+Apolipoprotein B              128        mg/dL      < 90
+ApoB / ApoA-1 Ratio           0.96       ratio      < 0.80
+Lipoprotein (a)               62         mg/dL      < 30
+hs-CRP                        3.8        mg/L       < 1.0
+
+DIABETES PANEL
+Fasting Blood Glucose         118        mg/dL      70 - 100
+Post Prandial Blood Glucose   176        mg/dL      < 140
+HbA1c                         6.4        %          < 5.7
+
+OTHER TESTS (not used by the CVD model)
+Serum Creatinine              0.9        mg/dL      0.6 - 1.1
+Hemoglobin                    12.6       g/dL       12.0 - 15.0
+TSH                           2.1        uIU/mL     0.4 - 4.0
+
+SAMPLE DIAGNOSTICS CENTRE - BENGALURU   (SYNTHETIC TEST REPORT - NOT A REAL PATIENT)
+Patient Name : Mrs. Meera Nair                  Age/Sex : 58 Y / F
+UHID : SYN-2026-0458                            Report Date : 14/12/2026
+Ref. By : Dr. A. Kumar (fictional)
+
+CORONARY CT ANGIOGRAPHY
+Coronary Artery Calcium Score (Agatston)     186
+Fat Attenuation Index (FAI)                  -68 HU
+Plaque Type: Mixed (partially calcified)
+Plaque Location: LAD, LCX
+Maximal Stenosis Severity: 50-69%
+
+Findings: Mixed plaque in the proximal LAD causing 50-69% stenosis.
+Mild narrowing (<50%) in the mid LCX. RCA and Left Main: no significant stenosis.
+Impression: CAD-RADS 3. Moderate stenosis.

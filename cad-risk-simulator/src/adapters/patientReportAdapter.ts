@@ -193,7 +193,9 @@ export function buildPatientReportData(state?: SimState): PatientReportData {
       ldl: s.apoBPanel.ldl,
       nonHDL: s.apoBPanel.nonHDL,
       apoB: s.apoBPanel.apoB,
-      apoBApoa1Ratio: s.labInputs.hdl > 0 ? s.apoBPanel.apoB / (s.labInputs.hdl * 2) : undefined,
+      apoBApoa1Ratio:
+        s.uploadedReport?.extractedFields?.apoBApoa1Ratio ??
+        (s.labInputs.hdl > 0 ? s.apoBPanel.apoB / (s.labInputs.hdl * 2) : undefined),
       fai: s.fai,
       cac: s.cac,
       stSegment: s.params.stSegment,

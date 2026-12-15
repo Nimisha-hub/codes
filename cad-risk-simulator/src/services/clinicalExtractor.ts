@@ -228,7 +228,7 @@ function extractNumericMetric(
     for (let j = 1; j <= 2 && i + j < lines.length; j++) {
       const nextLine = lines[i + j].trim();
       // Don't cross into another test item header
-      if (/^(?:Total\s+Cholesterol|HDL|LDL|VLDL|Triglycerides|Apolipoprotein|Blood\s+Pressure|Heart\s+Rate|HbA1c|Glucose|Fast|Calcium|CAC|FAI|IMAGING|VITAL|High-Sensitivity)/i.test(nextLine)) {
+      if (/^(?:Total\s+Cholesterol|HDL|LDL|VLDL|Triglycerides|Apolipoprotein|Blood\s+Pressure|Heart\s+Rate|HbA[1lI]c|Glucose|Fast|Calcium|CAC|FAI|IMAGING|VITAL|High-Sensitivity)/i.test(nextLine)) {
         break;
       }
       const combined = cleanLineForPatientResult(lines.slice(i, i + j + 1).join(' '));
@@ -275,14 +275,23 @@ export function parseClinicalText(rawText: string, pageNumber?: number): Extract
 
   // 1. Patient Demographics & Identifiers
   // Patient Name
+  // Titles (Mr/Mrs/Ms/Miss/Dr/Smt/Shri/Kumari...) are dropped from the name; see the sex fallback below.
   const nameMatch =
-    text.match(/(?:Patient\s*Name|Patient\s*Full\s*Name|Full\s*Name|Pt\s*Name|Name\s*of\s*Patient)[\s.:|-]+(?:Mr\.|Mrs\.|Ms\.|Dr\.)?\s*([A-Za-z\s.]{3,35})/i) ||
-    text.match(/(?:^|\n)\s*Name[\s.:|-]+(?:Mr\.|Mrs\.|Ms\.|Dr\.)?\s*([A-Za-z\s.]{3,35})/i) ||
-    text.match(/(?:^|\n)\s*Patient\s*[:|]\s*(?:Mr\.|Mrs\.|Ms\.|Dr\.)?\s*([A-Za-z\s.]{3,35})/i);
+    text.match(/(?:Patient\s*Name|Patient\s*Full\s*Name|Full\s*Name|Pt\s*Name|Name\s*of\s*Patient)[\s.:|-]+(?:(?:Mrs|Mr|Ms|Miss|Dr|Smt|Shri|Sri|Kum|Kumari|Master)\.?\s+)?([A-Za-z\s.]{3,35})/i) ||
+    text.match(/(?:^|\n)\s*Name[\s.:|-]+(?:(?:Mrs|Mr|Ms|Miss|Dr|Smt|Shri|Sri|Kum|Kumari|Master)\.?\s+)?([A-Za-z\s.]{3,35})/i) ||
+    text.match(/(?:^|\n)\s*Patient\s*[:|]\s*(?:(?:Mrs|Mr|Ms|Miss|Dr|Smt|Shri|Sri|Kum|Kumari|Master)\.?\s+)?([A-Za-z\s.]{3,35})/i);
   if (nameMatch) {
-    let rawName = nameMatch[1].split(/\s{2,}|\t/)[0].trim();
+    // A name ends at a line break, a tab, or the next column: a gap wider than the gap between
+    // its words. Text PDFs often put two spaces between every word ("Meera  Nair  Age/Sex"),
+    // so a double space alone is not a column break.
+    let rawName = nameMatch[1].split(/[\t\n]/)[0].trim();
+    const gaps = rawName.match(/ +/g)?.map((g) => g.length) ?? [];
+    const wordGap = gaps.length ? Math.min(...gaps) : 1;
+    if (gaps.some((g) => g > wordGap)) rawName = rawName.split(new RegExp(` {${wordGap + 1},}`))[0];
     rawName = rawName
-      .replace(/(?:Patient\s*ID|\bPID\b|\bUHID\b|Age|Gender|Sex|Date|Ref|DOB|Phone|Dr)[\s.:|-].*/i, '')
+      // stop at the next label; "/" too, since OCR joins columns with one space ("Deepa S Age/Sex : 39")
+      .replace(/(?:Patient\s*ID|\bPID\b|\bUHID\b|\bAge|\bGender|\bSex|\bDate|\bRef|\bDOB|\bPhone|\bDr)(?:[\s.:|/-].*|$)/i, '')
+      .replace(/\s+/g, ' ')
       .trim();
     if (
       rawName.length >= 2 &&
@@ -303,7 +312,8 @@ export function parseClinicalText(rawText: string, pageNumber?: number): Extract
   }
 
   // Age
-  const ageMatch = text.match(/(?:^|\n|\s|\b)(?:Age|Age\s*[/\\|]?\s*(?:Gender|Sex))[\s.:|+]+(\d{1,3})\b/i);
+  // (?!\d) rather than \b so "Age: 52Y/F" reads 52
+  const ageMatch = text.match(/(?:^|\n|\s|\b)(?:Age|Age\s*[/\\|]?\s*(?:Gender|Sex))[\s.:|+]+(\d{1,3})(?!\d)/i);
   if (ageMatch) {
     const age = parseInt(ageMatch[1], 10);
     if (age >= 1 && age <= 120) {
@@ -311,19 +321,54 @@ export function parseClinicalText(rawText: string, pageNumber?: number): Extract
     }
   }
 
-  // Gender / Sex
+  // Age in brackets after the name: "MR RAJESH KUMAR (52Y/M)"
+  if (fields.age === undefined) {
+    const bracket = text.match(/\((\d{1,3})\s*(?:Y|Yr|Yrs|Years)\s*[/\\]\s*(?:Male|Female|M|F)\s*\)/i);
+    if (bracket) {
+      const age = parseInt(bracket[1], 10);
+      if (age >= 1 && age <= 120) fields.age = age;
+    }
+  }
+
+  // Gender / Sex. Checked in order; the first that finds one wins:
+  //   1. its own label:         "Sex : Female", "Gender: F"
+  //   2. a combined label:      "Age/Sex : 52 Yrs/F", "Age / Gender : 34 Y / Female", "Sex/Age : F/52"
+  //   3. age then sex:          "Age: 52Y/F", "52 Y / Female"
+  //   4. the name's title:      Mrs/Ms/Miss/Smt/Kumari -> female, Mr/Shri/Sri/Master -> male
+  // If none matches, the field stays unset and the patient profile keeps its current sex.
+  const toSex = (token: string): 'male' | 'female' => (token.toLowerCase().startsWith('f') ? 'female' : 'male');
+  const SEX_TOKEN = /(?:^|[\s/\\|,(-])(Male|Female|M|F)(?=$|[\s/\\|,).-])/i;
+
   const sexMatch = text.match(/(?:^|\n|\s|\b)(?:Gender|Sex)[\s.:|-]+(Male|Female|\bM\b|\bF\b)/i);
   if (sexMatch) {
-    const s = sexMatch[1].toLowerCase();
-    if (s.startsWith('m')) fields.sex = 'male';
-    else if (s.startsWith('f')) fields.sex = 'female';
-  } else {
-    const combinedDemog = text.match(/(?:Age|Demographics)[\s.:|-]+\d{1,3}\s*(?:Y|Yrs|Years)?\s*[/\\|]\s*(Male|Female|\bM\b|\bF\b)/i);
-    if (combinedDemog) {
-      const s = combinedDemog[1].toLowerCase();
-      if (s.startsWith('m')) fields.sex = 'male';
-      else if (s.startsWith('f')) fields.sex = 'female';
+    fields.sex = toSex(sexMatch[1]);
+  }
+
+  if (!fields.sex || fields.age === undefined) {
+    const combined = text.match(/\b(?:Age\s*[/\\|&,]\s*(?:Sex|Gender)|(?:Sex|Gender)\s*[/\\|&,]\s*Age)\b[\s.:|-]*([^\n]{1,40})/i);
+    if (combined) {
+      // stop at the next column ("   Ref. By: ...") so a later "Dr M. Rao" can't be read as the sex
+      const value = combined[1].split(/\s{2,}|\t|\s[A-Za-z][A-Za-z. ]{0,20}:/)[0];
+      const sx = value.match(SEX_TOKEN);
+      if (sx && !fields.sex) fields.sex = toSex(sx[1]);
+      const ag = value.match(/\b(\d{1,3})\s*(?:Y|Yr|Yrs|Years)?\b/i);
+      if (ag && fields.age === undefined) {
+        const age = parseInt(ag[1], 10);
+        if (age >= 1 && age <= 120) fields.age = age;
+      }
     }
+  }
+
+  if (!fields.sex) {
+    const ageThenSex =
+      text.match(/(?:Age|Demographics)[\s.:|-]+\d{1,3}\s*(?:Y|Yrs|Years)?\s*[/\\|]\s*(Male|Female|\bM\b|\bF\b)/i) ||
+      text.match(/\b\d{1,3}\s*(?:Y|Yr|Yrs|Years)\.?\s*[/\\|]\s*(Male|Female|M|F)\b/i);
+    if (ageThenSex) fields.sex = toSex(ageThenSex[1]);
+  }
+
+  if (!fields.sex) {
+    const title = text.match(/(?:Patient\s*Name|Pt\s*Name|Name\s*of\s*Patient|(?:^|\n)\s*Name|(?:^|\n)\s*Patient)[\s.:|-]+(Mrs|Ms|Miss|Smt|Kumari|Kum|Mr|Shri|Sri|Master)\b\.?/i);
+    if (title) fields.sex = /^(?:mrs|ms|miss|smt|kum)/i.test(title[1]) ? 'female' : 'male';
   }
 
   // Report Date extraction
@@ -653,7 +698,7 @@ export function parseClinicalText(rawText: string, pageNumber?: number): Extract
   // 14. Glycated Hemoglobin (HbA1c) (% or mmol/mol)
   const hba1c = extractNumericMetric(
     text,
-    /(?:Hb\s*A1c|HbA1c(?:\s*\(Glycated\s+Hemoglobin\))?|Glycosylated\s+Hemoglobin|Glycated\s+Hemoglobin|Hemoglobin\s+A1c|A1C\b)/i,
+    /(?:Hb\s*A[1lI|]c|HbA[1lI|]c(?:\s*\(Glycated\s+Hemoglobin\))?|Glycosylated\s+Hemoglobin|Glycated\s+Hemoglobin|Hemoglobin\s+A1c|A1C\b)/i,
     3.0,
     20.0,
     (val, unit) => (unit && /mmol\/mol/i.test(unit) ? (val * 0.09148) + 2.152 : val)
@@ -827,16 +872,29 @@ export function parseClinicalText(rawText: string, pageNumber?: number): Extract
   }
 
   // 20. Plaque Location (Vessels: LAD, RCA, LCX, LM)
+  // An explicit "Plaque Location: ..." line wins. Otherwise a vessel counts only when the
+  // sentence naming it describes disease (plaque / stenosis / narrowing / occlusion / %)
+  // and doesn't say it's normal ("LCx and RCA: no significant stenosis" adds neither).
+  const VESSELS: [string, RegExp][] = [
+    ['LAD', /\b(?:LAD|Left\s+Anterior\s+Descending)\b/i],
+    ['RCA', /\b(?:RCA|Right\s+Coronary\s+Artery)\b/i],
+    ['LCX', /\b(?:LCX|Left\s+Circumflex|Circumflex)\b/i],
+    ['LM', /\b(?:LM|Left\s+Main)\b/i],
+  ];
   const locMatch = text.match(
     /(?:Plaque\s+Location|Affected\s+Vessels?|Vessel\s+Location)[\s.:|-]*([A-Za-z0-9,\s\+\/-]+)/i
   );
   const detectedLocs = new Set<string>();
-  const searchBlob = locMatch ? locMatch[1] : text;
-
-  if (/\b(?:LAD|Left\s+Anterior\s+Descending)\b/i.test(searchBlob)) detectedLocs.add('LAD');
-  if (/\b(?:RCA|Right\s+Coronary\s+Artery)\b/i.test(searchBlob)) detectedLocs.add('RCA');
-  if (/\b(?:LCX|Left\s+Circumflex|Circumflex)\b/i.test(searchBlob)) detectedLocs.add('LCX');
-  if (/\b(?:LM|Left\s+Main)\b/i.test(searchBlob)) detectedLocs.add('LM');
+  const DISEASE = /plaque|stenos|narrow|occlu|lesion|\d\s*%/i;
+  const NORMAL = /\b(?:no|without|nil)\s+(?:significant\s+|obstructive\s+|evidence\s+of\s+)?(?:plaque|stenos|narrow|disease|lesion)|\bnormal\b|\bpatent\b|\bunremarkable\b/i;
+  if (locMatch) {
+    for (const [name, re] of VESSELS) if (re.test(locMatch[1])) detectedLocs.add(name);
+  } else {
+    for (const sentence of text.split(/[\n.;]+/)) {
+      if (!DISEASE.test(sentence) || NORMAL.test(sentence)) continue;
+      for (const [name, re] of VESSELS) if (re.test(sentence)) detectedLocs.add(name);
+    }
+  }
 
   if (detectedLocs.size > 0) {
     fields.plaqueLocation = Array.from(detectedLocs);
@@ -853,47 +911,68 @@ export function parseClinicalText(rawText: string, pageNumber?: number): Extract
   }
 
   // 21. Maximal Stenosis Severity
-  const stenosisMatch = text.match(
-    /(?:Maximal\s+Stenosis\s+Severity|Stenosis\s+Severity|Stenosis)[\s.:|-]*([<>0-9%–\-\s]+(?:mild|moderate|severe)?)/i
-  );
-  if (stenosisMatch) {
-    const raw = stenosisMatch[1];
-    let sev: StenosisSeverity = 'none';
-    if (raw.includes('>70') || /severe/i.test(raw)) sev = '>70%';
-    else if (raw.includes('50-70') || raw.includes('50–70') || /moderate/i.test(raw)) sev = '50-70%';
-    else if (raw.includes('<50') || /mild/i.test(raw)) sev = '<50%';
-    fields.stenosisSeverity = sev;
+  // The worst grade anywhere in the report, from (in this order of trust):
+  //   an explicit "Maximal Stenosis Severity: ..." / "Stenosis Severity: ..." line,
+  //   then every grade mentioned near stenosis / narrowing / occlusion / CAD-RADS:
+  //   % ranges before or after the word ("50-69% stenosis", "stenosis of 70-99%"),
+  //   CAD-RADS 0-5, and words (minimal / mild / moderate / severe / occluded).
+  // "No significant stenosis" alone gives 'none'. Grades follow CAD-RADS:
+  //   < 50% -> '<50%', 50-69% -> '50-70%', >= 70% or occlusion -> '>70%'.
+  const RANK: Record<StenosisSeverity, number> = { none: 0, '<50%': 1, '50-70%': 2, '>70%': 3 };
+  const byPercent = (pct: number): StenosisSeverity => (pct >= 70 ? '>70%' : pct >= 50 ? '50-70%' : pct > 0 ? '<50%' : 'none');
+  const gradeFromText = (raw: string): StenosisSeverity | null => {
+    if (/>\s*70|70\s*[-–]\s*99|\b100\s*%|occlu|severe|critical/i.test(raw)) return '>70%';
+    if (/50\s*[-–]\s*(?:69|70)|moderate/i.test(raw)) return '50-70%';
+    if (/<\s*50|(?:1|25)\s*[-–]\s*(?:24|49)|mild|minimal/i.test(raw)) return '<50%';
+    const pct = raw.match(/(\d{1,3})\s*%/);
+    return pct ? byPercent(parseInt(pct[1], 10)) : null;
+  };
+
+  let stenosis: StenosisSeverity | null = null;
+  let stenosisSnippet = '';
+  const explicit = text.match(/(?:Maximal\s+Stenosis\s+Severity|Stenosis\s+Severity)[\s.:|-]*([^\n]{1,40})/i);
+  if (explicit) {
+    stenosis = gradeFromText(explicit[1]);
+    stenosisSnippet = explicit[0];
+  }
+  if (!stenosis) {
+    const consider = (grade: StenosisSeverity | null, snippet: string) => {
+      if (grade && (!stenosis || RANK[grade] > RANK[stenosis])) {
+        stenosis = grade;
+        stenosisSnippet = snippet.trim();
+      }
+    };
+    // percentages within ~40 characters of a stenosis word, on either side
+    const near = /([<>]?\s*\d{1,3}\s*(?:[-–]|to)?\s*\d{0,3}\s*%)[^\n%]{0,40}?(?:stenos|narrow|occlu)|(?:stenos\w*|narrow\w*|occlu\w*)[^\n%]{0,40}?([<>]?\s*\d{1,3}\s*(?:[-–]|to)?\s*\d{0,3}\s*%)/gi;
+    for (const m of text.matchAll(near)) consider(gradeFromText((m[1] ?? m[2]).replace(/to/i, '-')), m[0]);
+    // words next to the stenosis word ("severe stenosis", "moderately narrowed", "occluded")
+    const worded = /(minimal|mild|moderate|severe|critical)(?:ly)?\s+(?:\w+\s+){0,2}?(?:stenos|narrow)\w*|(?:total(?:ly)?\s+)?occlu(?:ded|sion)/gi;
+    for (const m of text.matchAll(worded)) {
+      if (/\b(?:no|without)\s+(?:\w+\s+)?$/i.test(text.slice(Math.max(0, (m.index ?? 0) - 25), m.index))) continue;
+      consider(gradeFromText(m[0]), m[0]);
+    }
+    // CAD-RADS score
+    const cadRads = text.match(/CAD[-\s]?RADS\s*(\d)/i);
+    if (cadRads) {
+      const n = parseInt(cadRads[1], 10);
+      consider(n >= 4 ? '>70%' : n === 3 ? '50-70%' : n >= 1 ? '<50%' : 'none', cadRads[0]);
+    }
+    if (!stenosis && /\b(?:no|without)\s+(?:significant\s+|obstructive\s+)?(?:coronary\s+)?stenos/i.test(text)) {
+      stenosis = 'none';
+      stenosisSnippet = 'no significant stenosis';
+    }
+  }
+  if (stenosis) {
+    fields.stenosisSeverity = stenosis;
     count++;
     parameterDetails.push({
       parameter: 'Maximal Stenosis',
       fieldKey: 'stenosisSeverity',
-      value: sev,
+      value: stenosis,
       unit: '',
       sourcePage: pageNumber,
       status: 'accepted',
-      rawSnippet: stenosisMatch[0],
-    });
-  } else if (/>70%/i.test(text)) {
-    fields.stenosisSeverity = '>70%';
-    count++;
-    parameterDetails.push({
-      parameter: 'Maximal Stenosis',
-      fieldKey: 'stenosisSeverity',
-      value: '>70%',
-      unit: '',
-      sourcePage: pageNumber,
-      status: 'accepted',
-    });
-  } else if (/50-70%|50–70%/i.test(text)) {
-    fields.stenosisSeverity = '50-70%';
-    count++;
-    parameterDetails.push({
-      parameter: 'Maximal Stenosis',
-      fieldKey: 'stenosisSeverity',
-      value: '50-70%',
-      unit: '',
-      sourcePage: pageNumber,
-      status: 'accepted',
+      rawSnippet: stenosisSnippet,
     });
   }
 

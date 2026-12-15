@@ -34,7 +34,8 @@ function loadTS(relativeFilePath) {
   return m.exports;
 }
 
-const { mergeExtractedReports, detectReportConflicts } = loadTS('src/services/multiReportMerger.ts');
+const merger = loadTS('src/services/multiReportMerger.ts');
+const { mergeExtractedReports, detectReportConflicts } = merger;
 
 console.log('Testing Multi-Report Merger Service...');
 
@@ -149,6 +150,23 @@ console.log('PASS: Conflicting values flagged without silent overwrite or arbitr
 const mergedResolved = mergeExtractedReports([rep1, repConflicting], { hdl: 1 });
 if (mergedResolved.mergedFields.hdl !== 35) throw new Error('Resolved HDL should be 35');
 console.log('PASS: User resolution applied accurately!');
+
+// Reports from different patients must be flagged (Dec 2026: two people were merged into one)
+const { detectPatientMismatch } = merger;
+const mk = (fileName, patientName, sex) => ({ fileName, result: { fields: sex ? { sex } : {}, patientName } });
+const cases = [
+  [[mk('a.pdf', 'Anjali Rao', 'female'), mk('b.pdf', 'Suresh Gowda', 'male')], 2, 'different name and sex'],
+  [[mk('a.pdf', 'Anjali Rao', 'female'), mk('b.pdf', 'Smt. ANJALI RAO', 'female')], 0, 'same person, title and case differ'],
+  [[mk('a.pdf', 'Rajesh K. Sharma', 'male'), mk('b.pdf', 'RAJESH SHARMA', undefined)], 0, 'same person, initial missing'],
+  [[mk('a.pdf', 'Anjali Rao', 'female'), mk('b.pdf', undefined, 'male')], 1, 'no name on one, sex differs'],
+  [[mk('a.pdf', undefined, undefined), mk('b.pdf', undefined, undefined)], 0, 'nothing to compare'],
+];
+for (const [reports, expected, label] of cases) {
+  const got = detectPatientMismatch(reports).length;
+  if (got !== expected) throw new Error(`Patient mismatch (${label}): expected ${expected} reasons, got ${got}`);
+}
+if (!('patientMismatch' in mergeExtractedReports([rep1]))) throw new Error('merge result should include patientMismatch');
+console.log('PASS: Reports from different patients are flagged; same patient with title/initial differences is not');
 
 console.log('\nALL MERGER TESTS PASSED SUCCESSFULLY!');
 
