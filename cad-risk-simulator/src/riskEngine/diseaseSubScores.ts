@@ -24,8 +24,8 @@ export interface DiseaseSubScoreInputs {
   ldl?: number;
   nonHDL?: number;
   apoB?: number;
-  apoA1?: number;
-  apoBApoa1Ratio?: number;
+  apoA1?: number | null;
+  apoBApoa1Ratio?: number | null;
   fai?: number | null;
   cac?: number | null;
 
@@ -171,13 +171,15 @@ export function normalizeSpO2(spo2: number): number {
 /**
  * Sub-score 1: Atherosclerosis Risk
  * Primary drivers (weighted sum):
- *   ApoB/ApoA1 Ratio     weight: 0.25
+ *   ApoB/ApoA1 Ratio     weight: 0.25 (only when measured ApoA1 / ratio is available)
  *   LDL-C                weight: 0.15
  *   Total Cholesterol    weight: 0.10
  *   Triglycerides        weight: 0.10
  *   Non-HDL-C            weight: 0.10
  *   FAI (if entered)     weight: 0.20
  *   CAC (if entered)     weight: 0.10
+ *
+ * Weights are redistributed across the available components.
  */
 function computeAtherosclerosisRisk(inputs: DiseaseSubScoreInputs): number {
   const tc = inputs.totalCholesterol ?? 180;
@@ -186,14 +188,21 @@ function computeAtherosclerosisRisk(inputs: DiseaseSubScoreInputs): number {
   const ldl = inputs.ldl ?? Math.max(0, tc - hdl - tg / 5);
   const nonHDL = inputs.nonHDL ?? Math.max(0, tc - hdl);
   const apoB = inputs.apoB ?? (0.65 * nonHDL + 6.3);
-  const apoA1 = inputs.apoA1 ?? (hdl * 2.0);
-  const ratio = inputs.apoBApoa1Ratio ?? (apoA1 > 0 ? apoB / apoA1 : 0.75);
 
-  // Normalize ApoB/ApoA1 Ratio (<0.7 normal, 0.7-0.9 borderline, >0.9 high)
+  // Measured ApoA1 only — no HDL × 2 proxy. Undefined when unavailable.
+  const apoA1 = inputs.apoA1;
+  const ratio: number | undefined =
+    inputs.apoBApoa1Ratio ??
+    (apoA1 != null && apoA1 > 0 ? apoB / apoA1 : undefined);
+  const hasRatio = ratio !== undefined && !isNaN(ratio);
+
+  // Normalize ApoB/ApoA1 Ratio (<0.6 normal, 0.6-0.8 borderline, >=0.8 high)
   let normRatio = 0.0;
-  if (ratio > 1.0) normRatio = 1.0;
-  else if (ratio >= 0.8) normRatio = 0.3 + ((ratio - 0.8) / 0.2) * 0.4;
-  else if (ratio >= 0.6) normRatio = ((ratio - 0.6) / 0.2) * 0.3;
+  if (hasRatio) {
+    if (ratio! > 1.0) normRatio = 1.0;
+    else if (ratio! >= 0.8) normRatio = 0.3 + ((ratio! - 0.8) / 0.2) * 0.4;
+    else if (ratio! >= 0.6) normRatio = ((ratio! - 0.6) / 0.2) * 0.3;
+  }
 
   // Normalize LDL-C (<100 optimal, 100-130, 130-160, 160-190, >190 very high)
   let normLDL = 0.0;
@@ -223,13 +232,16 @@ function computeAtherosclerosisRisk(inputs: DiseaseSubScoreInputs): number {
   const hasCAC = inputs.cac !== undefined && inputs.cac !== null && !isNaN(inputs.cac);
 
   const baseComponents = [
-    { value: normRatio, weight: 0.25 },
     { value: normLDL, weight: 0.15 },
     { value: normTC, weight: 0.10 },
     { value: normTG, weight: 0.10 },
     { value: normNonHDL, weight: 0.10 },
   ];
 
+  // Only include ApoB/ApoA1 when a measured ApoA1 (or ratio) exists
+  if (hasRatio) {
+    baseComponents.push({ value: normRatio, weight: 0.25 });
+  }
   if (hasFAI) {
     baseComponents.push({ value: normalizeFAI(inputs.fai!), weight: 0.20 });
   }
@@ -237,7 +249,7 @@ function computeAtherosclerosisRisk(inputs: DiseaseSubScoreInputs): number {
     baseComponents.push({ value: normalizeCAC(inputs.cac!), weight: 0.10 });
   }
 
-  // Redistribute weights if FAI or CAC was not entered
+  // Redistribute weights for any component not available
   const totalWeight = baseComponents.reduce((sum, c) => sum + c.weight, 0);
   const weightedScore = baseComponents.reduce((sum, c) => sum + c.value * (c.weight / totalWeight), 0);
 

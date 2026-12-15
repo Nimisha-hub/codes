@@ -16,7 +16,10 @@ import type { ReportFields, PlaqueType, StenosisSeverity } from '../../store/sim
 interface NumFieldProps {
   label: string;
   field: keyof ReportFields;
-  placeholder: number;
+  /** Numeric default shown as placeholder and used to position the slider when empty. */
+  placeholder?: number;
+  /** Text placeholder for measured-only fields (no estimate shown as if it were a lab value). */
+  placeholderText?: string;
   min: number;
   max: number;
   step: number;
@@ -25,17 +28,22 @@ interface NumFieldProps {
   onChange: (field: keyof ReportFields, val: string) => void;
 }
 
-function NumField({ label, field, placeholder, min, max, step, unit, value, onChange }: NumFieldProps) {
-  const numVal = value === '' ? placeholder : parseFloat(value);
-  const pct = Math.max(0, Math.min(100, ((numVal - min) / (max - min)) * 100));
+function NumField({ label, field, placeholder, placeholderText, min, max, step, unit, value, onChange }: NumFieldProps) {
+  const numVal = value === '' ? (placeholder ?? min) : parseFloat(value);
+  const safeNum = isNaN(numVal) ? (placeholder ?? min) : numVal;
+  const pct = Math.max(0, Math.min(100, ((safeNum - min) / (max - min)) * 100));
 
   const handleSlider = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
       const raw = parseFloat(e.target.value);
-      if (!isNaN(raw)) onChange(field, String(Math.round(raw * 10) / 10));
+      if (!isNaN(raw)) onChange(field, String(Math.round(raw * 100) / 100));
     },
     [field, onChange]
   );
+
+  const placeholderAttr =
+    placeholderText ??
+    (placeholder !== undefined ? String(Math.round(placeholder * 10) / 10) : '');
 
   return (
     <div className="rp-field">
@@ -50,7 +58,7 @@ function NumField({ label, field, placeholder, min, max, step, unit, value, onCh
             min={min}
             max={max}
             step={step}
-            value={numVal}
+            value={safeNum}
             onChange={handleSlider}
             className="rp-field-slider"
           />
@@ -62,7 +70,7 @@ function NumField({ label, field, placeholder, min, max, step, unit, value, onCh
             max={max}
             step={step}
             inputMode="decimal"
-            placeholder={String(Math.round(placeholder * 10) / 10)}
+            placeholder={placeholderAttr}
             value={value}
             onChange={e => onChange(field, e.target.value)}
             className="rp-field-num-input"
@@ -218,6 +226,7 @@ export function ReportUploadPanel({ isOpen, onClose }: ReportUploadPanelProps) {
       if (ef.vldl !== undefined) initial.vldl = String(ef.vldl);
       if (ef.triglycerides !== undefined) initial.triglycerides = String(ef.triglycerides);
       if (ef.apoB !== undefined) initial.apoB = String(ef.apoB);
+      if (ef.apoA1 !== undefined && ef.apoA1 !== null) initial.apoA1 = String(ef.apoA1);
       if (ef.apoBApoa1Ratio !== undefined) initial.apoBApoa1Ratio = String(ef.apoBApoa1Ratio);
       if (ef.lpa !== undefined) initial.lpa = String(ef.lpa);
       if (ef.hsCRP !== undefined) initial.hsCRP = String(ef.hsCRP);
@@ -252,6 +261,7 @@ export function ReportUploadPanel({ isOpen, onClose }: ReportUploadPanelProps) {
       ['vldl', 'vldl'],
       ['triglycerides', 'triglycerides'],
       ['apoB', 'apoB'],
+      ['apoA1', 'apoA1'],
       ['apoBApoa1Ratio', 'apoBApoa1Ratio'],
       ['lpa', 'lpa'],
       ['hsCRP', 'hsCRP'],
@@ -285,6 +295,19 @@ export function ReportUploadPanel({ isOpen, onClose }: ReportUploadPanelProps) {
     }
 
     setReportFields(report);
+
+    const currentReport = useSimStore.getState().uploadedReport;
+    if (currentReport) {
+      useSimStore.getState().setUploadedReport({
+        ...currentReport,
+        extractedFields: {
+          ...currentReport.extractedFields,
+          ...report,
+        },
+        status: 'applied',
+      });
+    }
+
     onClose();
   };
 
@@ -434,9 +457,17 @@ export function ReportUploadPanel({ isOpen, onClose }: ReportUploadPanelProps) {
             onChange={handleChange}
           />
           <NumField
+            label="Apolipoprotein A1 (ApoA1)"
+            field="apoA1"
+            placeholderText="Enter measured ApoA1"
+            min={40} max={300} step={1} unit="mg/dL"
+            value={fields.apoA1 ?? ''}
+            onChange={handleChange}
+          />
+          <NumField
             label="ApoB / ApoA1 Ratio"
             field="apoBApoa1Ratio"
-            placeholder={labInputs.hdl > 0 ? parseFloat((apoBPanel.apoB / (labInputs.hdl * 2)).toFixed(2)) : 0}
+            placeholderText="Enter measured ApoB/ApoA1 ratio"
             min={0} max={3} step={0.01} unit=""
             value={fields.apoBApoa1Ratio ?? ''}
             onChange={handleChange}

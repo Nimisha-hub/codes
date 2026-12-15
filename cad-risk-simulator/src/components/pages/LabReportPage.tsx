@@ -3,7 +3,7 @@
  * =====================================================
  * Accessible from sidebar "Lab Report" nav item.
  * Two-column layout (single column mobile):
- *   Left: Manual-entry fields (Total Cholesterol, HDL-C, Triglycerides, FAI, CAC, ApoA1)
+ *   Left: Manual-entry fields (Total Cholesterol, HDL-C, Triglycerides, FAI, CAC) + measured ApoA1
  *   Right: Auto-calculated fields (LDL-C, Non-HDL, ApoB, ApoB/ApoA1 Ratio, Lp(a))
  *
  * Each field: label + paired slider + numeric input (synced) + reference footnote.
@@ -11,6 +11,8 @@
  *
  * FAI and CAC: CT-derived manual entry fields with status tags, clinical cutoffs,
  * and logarithmic-feel slider for CAC.
+ *
+ * ApoA1 is the measured value from the uploaded lab report (no HDL-based estimate).
  */
 
 import React, { useState, useEffect, useCallback } from 'react';
@@ -230,19 +232,20 @@ function LabFieldAuto({
 // ── Main Page Component ──────────────────────────────────────────────────────
 
 export function LabReportPage() {
-  const { labInputs, setLabInputs, apoBPanel } = useSimStore(
+  const { labInputs, setLabInputs, apoBPanel, apoA1 } = useSimStore(
     useShallow(s => ({
       labInputs: s.labInputs,
       setLabInputs: s.setLabInputs,
       apoBPanel: s.apoBPanel,
+      apoA1: s.apoA1,
     }))
   );
 
   const { nonHDL, ldl, apoB, friedewaldValid } = apoBPanel;
 
-  // Proxy ApoA1 ≈ HDL × 2.0 (display only)
-  const apoA1 = labInputs.hdl * 2.0;
-  const apoBApoa1Ratio = apoA1 > 0 ? (apoB / apoA1).toFixed(2) : '—';
+  // Measured ApoA1 from the uploaded lab report. null/undefined when not available.
+  const hasApoA1 = apoA1 != null && apoA1 > 0;
+  const apoBApoa1Ratio = hasApoA1 ? (apoB / apoA1).toFixed(2) : '—';
 
   return (
     <div className="lr-page">
@@ -304,10 +307,15 @@ export function LabReportPage() {
           />
 
           <LabFieldAuto
-            label="APOLIPOPROTEIN A1 (APOA1) (PROXY)"
-            value={apoA1.toFixed(0)}
-            unit="mg/dL"
-            refNote="Proxy: HDL × 2.0 · Display only"
+            label="APOLIPOPROTEIN A1 (APOA1)"
+            value={hasApoA1 ? apoA1.toFixed(0) : 'Not available'}
+            unit={hasApoA1 ? 'mg/dL' : ''}
+            refNote={
+              hasApoA1
+                ? 'Measured value from uploaded lab report'
+                : 'Upload a lab report containing ApoA1 to enable ApoB/ApoA1 ratio'
+            }
+            invalid={!hasApoA1}
           />
         </div>
 
@@ -338,9 +346,10 @@ export function LabReportPage() {
           />
           <LabFieldAuto
             label="APOB / APOA1 RATIO"
-            value={apoBApoa1Ratio}
+            value={hasApoA1 ? apoBApoa1Ratio : 'Not available'}
             unit=""
             refNote="Ref: < 0.80 desirable · INTERHEART"
+            invalid={!hasApoA1}
           />
           <LabField
             label="LIPOPROTEIN(A) [LP(A)]"

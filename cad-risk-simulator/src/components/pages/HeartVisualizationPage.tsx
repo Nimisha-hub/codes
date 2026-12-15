@@ -109,6 +109,7 @@ export function HeartVisualizationPage() {
   const params = useSimStore((s) => s.params);
   const labInputs = useSimStore((s) => s.labInputs);
   const apoBPanel = useSimStore((s) => s.apoBPanel);
+  const apoA1 = useSimStore((s) => s.apoA1);
   const cac = useSimStore((s) => s.cac);
   const fai = useSimStore((s) => s.fai);
   const stenosisSeverity = useSimStore((s) => s.stenosisSeverity);
@@ -123,8 +124,8 @@ export function HeartVisualizationPage() {
 
   const sync = useRef({ cycles: 0, phase: 0, beat: 0, atrial: 0, stenosis: 0 });
 
-  const extracted = uploadedReport?.extractedFields;
   const reportApplied = uploadedReport?.status === 'applied';
+  const extracted = reportApplied ? uploadedReport?.extractedFields : undefined;
   const heartRate = params.heartRate;
 
   // Everything the animation reads, from the shared store (report values are written
@@ -140,11 +141,15 @@ export function HeartVisualizationPage() {
       totalCholesterol: labInputs.totalCholesterol,
       hdl: labInputs.hdl,
       triglycerides: labInputs.triglycerides,
-      ldl: apoBPanel.friedewaldValid || extracted?.ldl !== undefined ? apoBPanel.ldl : undefined,
+      ldl: extracted?.ldl ?? (apoBPanel.friedewaldValid ? apoBPanel.ldl : undefined),
       apoB: apoBPanel.apoB,
-      // same ApoA1 proxy as the Lab Report page (HDL x 2) when the report has no ratio
+      // Uses the report's ratio if given, else the measured ApoA1. No HDL x 2 proxy:
+      // stays undefined when neither is available.
       apoBApoa1Ratio:
-        extracted?.apoBApoa1Ratio ?? (labInputs.hdl > 0 ? apoBPanel.apoB / (labInputs.hdl * 2) : undefined),
+        extracted?.apoBApoa1Ratio ??
+        (apoA1 != null && apoA1 > 0
+          ? apoBPanel.apoB / apoA1
+          : undefined),
       lpa: labInputs.lpa,
       hsCRP: extracted?.hsCRP,
       hba1c: extracted?.hba1c,
@@ -162,7 +167,7 @@ export function HeartVisualizationPage() {
       fai,
       stenosisSeverity,
     };
-  }, [patientProfile, params, labInputs, apoBPanel, cac, fai, stenosisSeverity, extracted]);
+  }, [patientProfile, params, labInputs, apoBPanel, apoA1, cac, fai, stenosisSeverity, extracted]);
 
   const progression = useMemo(() => buildProgression(inputs, whatIf), [inputs, whatIf]);
 

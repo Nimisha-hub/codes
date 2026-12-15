@@ -585,7 +585,45 @@ export function parseClinicalText(rawText: string, pageNumber?: number): Extract
       rawSnippet: apob.rawSnippet,
     });
   }
+  // 11. Apolipoprotein A1 (ApoA1) (mg/dL or g/L)
+  const apoA1Text = text
+    .split('\n')
+    .filter(line =>
+      !/(?:Apo\s*B|Apolipoprotein\s*B)\s*[/\\:–-]\s*(?:Apo\s*A-?1|Apolipoprotein\s*A-?1)/i.test(line)
+    )
+    .join('\n');
 
+  const apoA1 = extractNumericMetric(
+    apoA1Text,
+  /(?:Apolipoprotein\s*A-?1(?:\s*\(\s*ApoA-?1\s*\))?|Apo\s*A-?1|ApoA-?I)(?![A-Za-z0-9])/i,
+    20,
+    300,
+   (val, unit) =>
+  unit && /g\s*\/\s*[l d]/i.test(unit) && val < 5
+    ? val * 100
+    : val
+  );
+
+ if (apoA1 !== undefined) {
+  fields.apoA1 = Math.round(apoA1.value);
+  count++;
+  parameterDetails.push({
+    parameter: 'Apolipoprotein A1',
+    fieldKey: 'apoA1',
+    value: Math.round(apoA1.value),
+    unit: 'mg/dL',
+    sourcePage: pageNumber,
+    status: 'accepted',
+    rawSnippet: apoA1.rawSnippet,
+  });
+}
+
+console.log("APOA1 EXTRACTION DEBUG:", {
+  extractedValue: apoA1?.value,
+  extractedUnit: apoA1?.unit,
+  storedField: fields.apoA1,
+  rawSnippet: apoA1?.rawSnippet,
+});
   // 11. ApoB / ApoA1 Ratio
   const apobRatio = extractNumericMetric(
     text,

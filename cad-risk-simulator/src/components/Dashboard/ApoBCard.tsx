@@ -18,12 +18,13 @@ import { useShallow } from 'zustand/react/shallow';
 import { RangeIndicator } from '../RangeIndicator';
 
 export function ApoBCard() {
-  const { apoBPanel, labInputs } = useSimStore(
-    useShallow((s) => ({
-      apoBPanel: s.apoBPanel,
-      labInputs: s.labInputs,
-    }))
-  );
+ const { apoBPanel, labInputs, apoA1 } = useSimStore(
+  useShallow((s) => ({
+    apoBPanel: s.apoBPanel,
+    labInputs: s.labInputs,
+    apoA1: s.apoA1,
+  }))
+);
 
   const { apoB, ldl, nonHDL, friedewaldValid } = apoBPanel;
 
@@ -79,6 +80,21 @@ export function ApoBCard() {
       <span className="text-[11px]" style={{ color: apoBColor }}>
         {apoBLabel}
       </span>
+      {/* Measured ApoA1 from uploaded laboratory report */}
+<div
+  className="flex items-center justify-between"
+  style={{ marginTop: 'var(--space-sm)' }}
+>
+  <span className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+    Apolipoprotein A1 (ApoA1)
+  </span>
+
+  <span className="text-[13px] font-semibold tabular-nums"
+    style={{ color: 'var(--text-primary)' }}
+  >
+    {apoA1 !== null ? `${apoA1} mg/dL` : 'Not available'}
+  </span>
+</div>
 
       {/* Divider */}
       <div
@@ -159,12 +175,28 @@ export function ApoBCard() {
             ApoA1 ≈ HDL × 2.0 is a rough linear proxy used here for display
             context only; this value is not used in any risk calculation. */}
         <div>
-          <span className="text-[9px]" style={{ color: 'var(--text-tertiary)', letterSpacing: '0.04em', textTransform: 'uppercase' }}>ApoB/ApoA1 Ratio</span>
-          <RangeIndicator
-            rangeKey="apoBApoA1Ratio"
-            value={parseFloat((apoB / Math.max(1, labInputs.hdl * 2.0)).toFixed(2))}
-          />
-        </div>
+  <span
+    className="text-[9px]"
+    style={{
+      color: 'var(--text-tertiary)',
+      letterSpacing: '0.04em',
+      textTransform: 'uppercase',
+    }}
+  >
+    ApoB/ApoA1 Ratio
+  </span>
+
+  {apoA1 !== null && apoA1 > 0 ? (
+    <RangeIndicator
+      rangeKey="apoBApoA1Ratio"
+      value={parseFloat((apoB / apoA1).toFixed(2))}
+    />
+  ) : (
+    <span className="text-[11px]" style={{ color: 'var(--text-tertiary)' }}>
+      Not available — ApoA1 required
+    </span>
+  )}
+</div>
       </div>
 
       {/* Formula attribution */}

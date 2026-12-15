@@ -1,289 +1,365 @@
 /**
- * Lab Report Summary Panel
- * =========================
- * A toggle-able overlay panel listing ALL parameters with reference ranges
- * in a single table-like view — styled like a real blood test report printout.
+ * LabReportPage — Full-width Lab Report Values section
+ * =====================================================
+ * Accessible from sidebar "Lab Report" nav item.
+ * Two-column layout (single column mobile):
+ *   Left: Manual-entry fields (Total Cholesterol, HDL-C, Triglycerides, FAI, CAC) + measured ApoA1
+ *   Right: Auto-calculated fields (LDL-C, Non-HDL, ApoB, ApoB/ApoA1 Ratio, Lp(a))
  *
- * Columns: Parameter | Value | Normal Range | CAD Range | Status
+ * Each field: label + paired slider + numeric input (synced) + reference footnote.
+ * Auto-calculated fields show a read-only input with "AUTO" badge.
  *
- * Design: same --surface/--border card treatment as the rest of the dashboard.
- * Inter typography, clean 1px --border row dividers, no monospace fonts.
- * No new design tokens introduced.
+ * FAI and CAC: CT-derived manual entry fields with status tags, clinical cutoffs,
+ * and logarithmic-feel slider for CAC.
+ *
+ * ApoA1 is the measured value from the uploaded lab report (no HDL-based estimate).
  */
 
-import React, { useMemo } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useSimStore } from '../../store/simStore';
 import { useShallow } from 'zustand/react/shallow';
-import { REFERENCE_RANGES, RangeKey } from '../../data/referenceRanges';
+import { FaiCard, CacCard } from '../Dashboard/CtBiomarkerCards';
+import { ReportUploadZone } from '../ReportUpload/ReportUploadZone';
+import { ReportAppliedBadge } from '../ReportUpload/ReportAppliedBadge';
 
-// ─── Helpers ──────────────────────────────────────────────────────────────────
+// ── Lab Field — manual (slider + input synced) ──────────────────────────────
 
-function fmtStat(s: typeof REFERENCE_RANGES[RangeKey]['normal'], unit: string): string {
-  if (s.mean !== undefined && s.sd !== undefined) {
-    return `${s.mean} ± ${Math.round(s.sd)} ${unit}`;
-  }
-  if (s.min !== undefined && s.max !== undefined) {
-    return `${s.min}–${s.max} ${unit}`;
-  }
-  if (s.max !== undefined) return `< ${s.max} ${unit}`;
-  if (s.min !== undefined) return `> ${s.min} ${unit}`;
-  if (s.median !== undefined) return `${s.median} ${unit} (median)`;
-  return `— ${unit}`;
+interface LabFieldProps {
+  label: string;
+  subLabel?: string;
+  value: number;
+  min: number;
+  max: number;
+  step: number;
+  unit: string;
+  refNote: string;
+  cutoffNote?: string;
+  warningNote?: string;
+  statusTag?: { text: string; bg: string; color: string; border: string };
+  isLogSlider?: boolean;
+  onChange: (val: number) => void;
 }
 
-type StatusLabel = 'Normal' | 'Borderline' | 'CAD-Associated' | 'N/A';
+function LabField({
+  label,
+  subLabel,
+  value,
+  min,
+  max,
+  step,
+  unit,
+  refNote,
+  cutoffNote,
+  warningNote,
+  statusTag,
+  isLogSlider,
+  onChange,
+}: LabFieldProps) {
+  const [localVal, setLocalVal] = useState(String(value));
+  const [isFocused, setIsFocused] = useState(false);
 
-function getStatus(value: number | undefined, rangeKey: RangeKey): StatusLabel {
-  if (value === undefined || isNaN(value)) return 'N/A';
-  const entry = REFERENCE_RANGES[rangeKey];
-  const [dMin, dMax] = entry.barDomain;
-  const span = dMax - dMin;
-  const pct = Math.max(0, Math.min(1, (value - dMin) / span));
+  useEffect(() => {
+    if (!isFocused) setLocalVal(String(Math.round(value * 10) / 10));
+  }, [value, isFocused]);
 
-  // Inverted params: higher is BETTER — HDL and HRV (low values = risk)
-  if (rangeKey === 'hdl' || rangeKey === 'hrv') {
-    if (entry.cadZone) {
-      const cadMid = (entry.cadZone[0] + entry.cadZone[1]) / 2;
-      if (pct <= cadMid) return 'CAD-Associated';
+  // Logarithmic slider helpers for non-linear scale (e.g. CAC 0–1500)
+  const toSliderPos = (v: number) => {
+    if (!isLogSlider) return Math.max(min, Math.min(max, v));
+    const clamped = Math.max(0, Math.min(1500, v));
+    return Math.round(Math.pow(clamped / 1500, 1 / 2.5) * 1000);
+  };
+
+  const fromSliderPos = (pos: number) => {
+    if (!isLogSlider) return pos;
+    return Math.round(Math.pow(pos / 1000, 2.5) * 1500);
+  };
+
+  const sliderMin = isLogSlider ? 0 : min;
+  const sliderMax = isLogSlider ? 1000 : max;
+  const currentSliderPos = toSliderPos(value);
+  const pct = isLogSlider
+    ? Math.max(0, Math.min(100, (currentSliderPos / 1000) * 100))
+    : Math.max(0, Math.min(100, ((value - min) / (max - min)) * 100));
+
+  const handleSlider = useCallback(
+    (e: React.ChangeEvent<HTMLInputElement>) => {
+      const raw = parseFloat(e.target.value);
+      if (!isNaN(raw)) {
+        const v = fromSliderPos(raw);
+        onChange(v);
+        setLocalVal(String(Math.round(v * 10) / 10));
+      }
+    },
+    [onChange, isLogSlider]
+  );
+
+  const handleInput = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const text = e.target.value;
+    setLocalVal(text);
+    const v = parseFloat(text);
+    if (!isNaN(v)) {
+      if (isLogSlider) {
+        if (v >= 0) onChange(v);
+      } else if (v >= min && v <= max) {
+        onChange(v);
+      }
     }
-    const nMid = (entry.normalZone[0] + entry.normalZone[1]) / 2;
-    return pct >= nMid ? 'Normal' : 'Borderline';
-  }
+  };
 
-  const [nStart, nEnd] = entry.normalZone;
-  if (entry.cadZone) {
-    if (pct >= entry.cadZone[0]) return 'CAD-Associated';
-    if (pct > nEnd) return 'Borderline';
-    if (pct >= nStart - 0.02) return 'Normal';
-    return 'Borderline';
-  }
-  if (pct >= nStart && pct <= nEnd) return 'Normal';
-  if (pct > nEnd && pct < nEnd + 0.15) return 'Borderline';
-  if (pct < nStart && pct > nStart - 0.10) return 'Borderline';
-  return 'CAD-Associated';
+  const handleBlur = () => {
+    setIsFocused(false);
+    const v = parseFloat(localVal);
+    if (isNaN(v)) {
+      setLocalVal(String(Math.round(value * 10) / 10));
+    } else {
+      const clamped = isLogSlider ? Math.max(0, v) : Math.max(min, Math.min(max, v));
+      onChange(clamped);
+      setLocalVal(String(Math.round(clamped * 10) / 10));
+    }
+  };
+
+  return (
+    <div className="lr-field">
+      <div className="lr-field-label-row flex items-center justify-between">
+        <div>
+          <label className="lr-field-label">{label}</label>
+          {subLabel && (
+            <div style={{ fontSize: 10, color: 'var(--text-tertiary)', marginTop: -2, marginBottom: 2 }}>
+              {subLabel}
+            </div>
+          )}
+        </div>
+        {statusTag && (
+          <span
+            style={{
+              fontSize: 10,
+              fontWeight: 500,
+              padding: '2px 7px',
+              borderRadius: 4,
+              background: statusTag.bg,
+              color: statusTag.color,
+              border: statusTag.border,
+            }}
+          >
+            {statusTag.text}
+          </span>
+        )}
+      </div>
+
+      <div className="lr-input-row">
+        <div className="lr-slider-wrap">
+          <div className="lr-slider-track">
+            <div className="lr-slider-fill" style={{ width: `${pct}%` }} />
+          </div>
+          <input
+            type="range"
+            min={sliderMin}
+            max={sliderMax}
+            step={isLogSlider ? 1 : step}
+            value={currentSliderPos}
+            onChange={handleSlider}
+            className="lr-slider-input"
+          />
+        </div>
+        <div className="lr-num-wrap">
+          <input
+            type="number"
+            min={min}
+            max={isLogSlider ? undefined : max}
+            step={step}
+            inputMode="decimal"
+            value={localVal}
+            onFocus={() => setIsFocused(true)}
+            onChange={handleInput}
+            onBlur={handleBlur}
+            className="lr-num-input"
+          />
+          <span className="lr-num-unit">{unit}</span>
+        </div>
+      </div>
+
+      {cutoffNote && (
+        <p style={{ fontSize: 10, color: 'var(--accent, #4A9DFF)', margin: '2px 0 0 0' }}>
+          {cutoffNote}
+        </p>
+      )}
+
+      {warningNote && (
+        <p style={{ fontSize: 10, color: 'var(--alert-amber, #FFB340)', margin: '2px 0 0 0', fontWeight: 500 }}>
+          ⚠ {warningNote}
+        </p>
+      )}
+
+      <p className="lr-ref-note">{refNote}</p>
+    </div>
+  );
 }
 
-const STATUS_STYLE: Record<StatusLabel, { color: string; label: string }> = {
-  'Normal':          { color: 'var(--accent)',     label: 'Normal' },
-  'Borderline':      { color: 'var(--alert-amber)', label: 'Borderline' },
-  'CAD-Associated':  { color: 'var(--alert-red)',   label: 'CAD-Associated' },
-  'N/A':             { color: 'var(--text-tertiary)', label: 'N/A' },
-};
+// ── Lab Field — auto-calculated (read-only) ─────────────────────────────────
 
-// ─── Row ──────────────────────────────────────────────────────────────────────
-
-function Row({
+function LabFieldAuto({
   label,
   value,
-  formattedValue,
-  rangeKey,
-  isLast,
+  unit,
+  refNote,
+  invalid,
 }: {
   label: string;
-  value: number | undefined;
-  formattedValue: string;
-  rangeKey: RangeKey;
-  isLast?: boolean;
+  value: string;
+  unit: string;
+  refNote: string;
+  invalid?: boolean;
 }) {
-  const entry = REFERENCE_RANGES[rangeKey];
-  const status = getStatus(value, rangeKey);
-  const { color, label: statusLabel } = STATUS_STYLE[status];
-
-  const normalStr = fmtStat(entry.normal, entry.unit);
-  const cadStr    = entry.cad ? fmtStat(entry.cad, entry.unit) : '—';
-
   return (
-    <div
-      style={{
-        display: 'grid',
-        gridTemplateColumns: '110px 80px 1fr 1fr 90px',
-        alignItems: 'center',
-        padding: '6px var(--space-md)',
-        borderBottom: isLast ? 'none' : '1px solid var(--border)',
-        gap: 'var(--space-sm)',
-      }}
-    >
-      <span style={{ fontSize: 11, color: 'var(--text-primary)', fontWeight: 500 }}>{label}</span>
-      <span style={{ fontSize: 12, color: 'var(--text-primary)', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>{formattedValue}</span>
-      <span style={{ fontSize: 10, color: 'var(--text-secondary)' }}>{normalStr}</span>
-      <span style={{ fontSize: 10, color: 'var(--text-secondary)' }}>{cadStr}</span>
-      <span style={{ fontSize: 10, color, fontWeight: 600, textAlign: 'right' }}>{statusLabel}</span>
+    <div className="lr-field">
+      <div className="lr-field-label-row">
+        <label className="lr-field-label">{label}</label>
+        <span className="lr-auto-badge">AUTO</span>
+      </div>
+      <div className="lr-input-row">
+        <div className="lr-auto-value-wrap">
+          <span className={`lr-auto-value${invalid ? ' lr-auto-invalid' : ''}`}>
+            {value}
+          </span>
+          <span className="lr-num-unit">{unit}</span>
+        </div>
+      </div>
+      <p className="lr-ref-note">{refNote}</p>
     </div>
   );
 }
 
-// ─── Header Row ───────────────────────────────────────────────────────────────
+// ── Main Page Component ──────────────────────────────────────────────────────
 
-function HeaderRow() {
-  return (
-    <div
-      style={{
-        display: 'grid',
-        gridTemplateColumns: '110px 80px 1fr 1fr 90px',
-        alignItems: 'center',
-        padding: '5px var(--space-md) 5px',
-        borderBottom: '1px solid var(--border)',
-        gap: 'var(--space-sm)',
-        background: 'var(--surface)',
-        position: 'sticky',
-        top: 0,
-        zIndex: 2,
-      }}
-    >
-      {['Parameter', 'Value', 'Normal Range', 'CAD Range', 'Status'].map((h) => (
-        <span
-          key={h}
-          style={{
-            fontSize: 9,
-            color: 'var(--text-tertiary)',
-            fontWeight: 600,
-            textTransform: 'uppercase',
-            letterSpacing: '0.05em',
-            textAlign: h === 'Status' ? 'right' : 'left',
-          }}
-        >
-          {h}
-        </span>
-      ))}
-    </div>
-  );
-}
-
-// ─── Main Panel ───────────────────────────────────────────────────────────────
-
-interface LabReportSummaryProps {
-  onClose: () => void;
-}
-
-export function LabReportSummary({ onClose }: LabReportSummaryProps) {
-  const { snapshot, apoBPanel, labInputs, patientProfile } = useSimStore(
-    useShallow((s) => ({
-      snapshot:       s.snapshot,
-      apoBPanel:      s.apoBPanel,
-      labInputs:      s.labInputs,
-      patientProfile: s.patientProfile,
+export function LabReportSummary({ onClose }: { onClose: () => void }) {  const { labInputs, setLabInputs, apoBPanel, apoA1 } = useSimStore(
+    useShallow(s => ({
+      labInputs: s.labInputs,
+      setLabInputs: s.setLabInputs,
+      apoBPanel: s.apoBPanel,
+      apoA1: s.apoA1,
     }))
   );
 
-  const { apoB, ldl, nonHDL, friedewaldValid } = apoBPanel;
+  const { nonHDL, ldl, apoB, friedewaldValid } = apoBPanel;
 
-  const bmi = useMemo(() => {
-    const h = patientProfile?.height ?? 170;
-    const w = patientProfile?.weight ?? 70;
-    return parseFloat((w / Math.pow(h / 100, 2)).toFixed(1));
-  }, [patientProfile]);
-
-  const apoBApoa1Ratio = parseFloat((apoB / Math.max(1, labInputs.hdl * 2.0)).toFixed(2));
+  // Measured ApoA1 from the uploaded lab report. null/undefined when not available.
+  const hasApoA1 = apoA1 != null && apoA1 > 0;
+  const apoBApoa1Ratio = hasApoA1 ? (apoB / apoA1).toFixed(2) : '—';
 
   return (
-    <>
-      {/* Backdrop */}
-      <div
-        onClick={onClose}
-        style={{
-          position: 'fixed',
-          inset: 0,
-          background: 'rgba(0,0,0,0.5)',
-          zIndex: 999,
-        }}
-      />
+    <div className="lr-page">
+      {/* Header */}
+      <div className="lr-page-header">
+        <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+          <h1 className="lr-page-title">LAB REPORT VALUES</h1>
+          <ReportAppliedBadge />
+        </div>
+        <p className="lr-page-subtitle">Manual entry — overrides PPG estimates where available</p>
+      </div>
 
-      {/* Panel */}
+      {/* Upload Zone */}
+      <ReportUploadZone />
+
+      {/* Readout Summary Cards (FAI, CAC) */}
       <div
         style={{
-          position: 'fixed',
-          top: '50%',
-          left: '50%',
-          transform: 'translate(-50%, -50%)',
-          width: 'min(700px, 95vw)',
-          maxHeight: '80vh',
-          background: 'var(--surface)',
-          border: '1px solid var(--border)',
-          borderRadius: 10,
-          zIndex: 1000,
-          display: 'flex',
-          flexDirection: 'column',
-          overflow: 'hidden',
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
+          gap: 'var(--space-md)',
+          marginBottom: 'var(--space-md)',
         }}
       >
-        {/* Panel header */}
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            padding: 'var(--space-sm) var(--space-md)',
-            borderBottom: '1px solid var(--border)',
-            flexShrink: 0,
-          }}
-        >
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <span
-              style={{
-                fontSize: 11,
-                fontWeight: 600,
-                letterSpacing: '0.04em',
-                textTransform: 'uppercase',
-                color: 'var(--text-secondary)',
-              }}
-            >
-              Lab Report Summary
-            </span>
-            <span style={{ fontSize: 9, color: 'var(--text-tertiary)' }}>
-              Reference ranges: Ashavaid et al. · Gadhwal et al. · AHA 2017 · Regency Healthcare · Asian Heart Institute
-            </span>
+        <FaiCard />
+        <CacCard />
+      </div>
+      {/* Two-column grid */}
+      <div className="lr-grid">
+        {/* ── Left Column: Manual Entry ───────────────────────────── */}
+        <div className="lr-col">
+          <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-tertiary)', letterSpacing: '0.06em', textTransform: 'uppercase', marginBottom: 8 }}>
+            Lipid Chemistry &amp; CT Radiomics
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            style={{
-              background: 'none',
-              border: 'none',
-              color: 'var(--text-secondary)',
-              cursor: 'pointer',
-              fontSize: 16,
-              lineHeight: 1,
-              padding: '4px 6px',
-            }}
-            aria-label="Close lab report"
-          >
-            ✕
-          </button>
+
+          <LabField
+            label="TOTAL CHOLESTEROL (TC)"
+            value={labInputs.totalCholesterol}
+            min={100} max={400} step={1}
+            unit="mg/dL"
+            refNote="Ref: 198 ± 37 mg/dL · Ashavaid et al."
+            onChange={v => setLabInputs({ totalCholesterol: v })}
+          />
+          <LabField
+            label="HDL CHOLESTEROL (HDL-C)"
+            value={labInputs.hdl}
+            min={20} max={100} step={1}
+            unit="mg/dL"
+            refNote="Ref: 44.6 ± 11.8 mg/dL · Ashavaid et al."
+            onChange={v => setLabInputs({ hdl: v })}
+          />
+          <LabField
+            label="TRIGLYCERIDES (TG)"
+            value={labInputs.triglycerides}
+            min={30} max={600} step={1}
+            unit="mg/dL"
+            refNote="Ref: 130 ± 71 mg/dL · Ashavaid et al."
+            onChange={v => setLabInputs({ triglycerides: v }, true)}
+          />
+
+          <LabFieldAuto
+            label="APOLIPOPROTEIN A1 (APOA1)"
+            value={hasApoA1 ? apoA1.toFixed(0) : 'Not available'}
+            unit={hasApoA1 ? 'mg/dL' : ''}
+            refNote={
+              hasApoA1
+                ? 'Measured value from uploaded lab report'
+                : 'Upload a lab report containing ApoA1 to enable ApoB/ApoA1 ratio'
+            }
+            invalid={!hasApoA1}
+          />
         </div>
 
-        {/* Scrollable table body */}
-        <div style={{ overflowY: 'auto', flex: 1 }}>
-          <HeaderRow />
+        {/* ── Right Column: Auto-Calculated ───────────────────────── */}
+        <div className="lr-col">
+          <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-tertiary)', letterSpacing: '0.06em', textTransform: 'uppercase', marginBottom: 8 }}>
+            Calculated Panels &amp; Genetic Factors
+          </div>
 
-          <Row label="Total Cholesterol (TC)" value={snapshot?.totalCholesterol} formattedValue={snapshot ? `${Math.round(snapshot.totalCholesterol)} mg/dL` : '—'} rangeKey="totalCholesterol" />
-          <Row label="Triglycerides (TG)"     value={snapshot?.triglycerides}     formattedValue={snapshot ? `${Math.round(snapshot.triglycerides)} mg/dL` : '—'}     rangeKey="triglycerides" />
-          <Row label="Apolipoprotein B (ApoB)" value={apoB}                       formattedValue={`${apoB.toFixed(1)} mg/dL`}                                          rangeKey="apoB" />
-          <Row label="HDL Cholesterol (HDL-C)" value={labInputs.hdl}              formattedValue={`${labInputs.hdl} mg/dL`}                                            rangeKey="hdl" />
-          <Row label="LDL Cholesterol (LDL-C)" value={friedewaldValid ? ldl : undefined} formattedValue={friedewaldValid ? `${ldl.toFixed(0)} mg/dL` : 'N/A (TG>400)'}  rangeKey="ldl" />
-          <Row label="Lipoprotein(a) [Lp(a)]"  value={labInputs.lpa}              formattedValue={`${labInputs.lpa.toFixed(1)} mg/dL`}                                  rangeKey="lpA" />
-          <Row label="ApoB / ApoA1 Ratio"     value={apoBApoa1Ratio}              formattedValue={`${apoBApoa1Ratio}`}                                                   rangeKey="apoBApoA1Ratio" />
-          <Row label="Systolic Blood Pressure (SBP)" value={snapshot?.systolic}   formattedValue={snapshot ? `${snapshot.systolic} mmHg` : '—'}                         rangeKey="systolicBP" />
-          <Row label="Diastolic Blood Pressure (DBP)" value={snapshot?.diastolic} formattedValue={snapshot ? `${snapshot.diastolic} mmHg` : '—'}                        rangeKey="diastolicBP" />
-          <Row label="Heart Rate (HR)"        value={snapshot?.heartRate}         formattedValue={snapshot ? `${snapshot.heartRate} bpm` : '—'}                         rangeKey="heartRate" />
-          <Row label="Heart Rate Variability (RMSSD)" value={snapshot ? Math.round(snapshot.hrv) : undefined}  formattedValue={snapshot ? `${Math.round(snapshot.hrv)} ms` : '—'}              rangeKey="hrv" />
-          <Row label="Physiological Stress Index" value={snapshot ? Math.round(snapshot.stressScore) : undefined} formattedValue={snapshot ? `${Math.round(snapshot.stressScore)} / 100` : '—'} rangeKey="stressIndex" />
-          <Row label="Body Mass Index (BMI)"  value={bmi}                         formattedValue={`${bmi} kg/m²`}                                                       rangeKey="bmi" isLast />
-        </div>
-
-        {/* Footer disclaimer */}
-        <div
-          style={{
-            padding: 'var(--space-xs) var(--space-md)',
-            borderTop: '1px solid var(--border)',
-            fontSize: 9,
-            color: 'var(--text-tertiary)',
-            fontStyle: 'italic',
-            flexShrink: 0,
-          }}
-        >
-          Reference ranges sourced from Indian-population studies. PPG-derived values (Total Cholesterol, Triglycerides) are estimates — not direct lab measurements. ApoB/ApoA1 ratio uses ApoA1 ≈ HDL × 2.0 proxy (display only, not used in risk scoring).
+          <LabFieldAuto
+            label="LDL CHOLESTEROL (LDL-C) (FRIEDEWALD)"
+            value={friedewaldValid ? ldl.toFixed(0) : 'N/A'}
+            unit="mg/dL"
+            refNote="LDL = TC − HDL − (TG/5) · Friedewald et al."
+            invalid={!friedewaldValid}
+          />
+          <LabFieldAuto
+            label="NON-HDL CHOLESTEROL"
+            value={nonHDL.toFixed(0)}
+            unit="mg/dL"
+            refNote="Non-HDL = TC − HDL · AHA secondary target"
+          />
+          <LabFieldAuto
+            label="APOLIPOPROTEIN B (APOB) (ESTIMATED)"
+            value={apoB.toFixed(1)}
+            unit="mg/dL"
+            refNote="ApoB = 0.65 × Non-HDL + 6.3 · Sniderman et al."
+          />
+          <LabFieldAuto
+            label="APOB / APOA1 RATIO"
+            value={hasApoA1 ? apoBApoa1Ratio : 'Not available'}
+            unit=""
+            refNote="Ref: < 0.80 desirable · INTERHEART"
+            invalid={!hasApoA1}
+          />
+          <LabField
+            label="LIPOPROTEIN(A) [LP(A)]"
+            value={labInputs.lpa}
+            min={0} max={200} step={0.1}
+            unit="mg/dL"
+            refNote="Ref: 12.9 mg/dL median healthy · Ashavaid et al."
+            onChange={v => setLabInputs({ lpa: v })}
+          />
         </div>
       </div>
-    </>
+    </div>
   );
 }

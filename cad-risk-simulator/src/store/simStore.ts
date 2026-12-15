@@ -87,7 +87,8 @@ export function computeValidatedDiseaseSubScores(
   labInputs: LabInputs,
   apoBPanel: ApoBPanel,
   fai: number,
-  cac: number
+  cac: number,
+    apoA1: number | null = null
 ): DiseaseSubScores {
   const heightM = (patientProfile.height || 170) / 100;
   const bmi = Number((patientProfile.weight / (heightM * heightM)).toFixed(1));
@@ -104,7 +105,10 @@ export function computeValidatedDiseaseSubScores(
     ldl: apoBPanel.ldl,
     nonHDL: apoBPanel.nonHDL,
     apoB: apoBPanel.apoB,
-    apoBApoa1Ratio: labInputs.hdl > 0 ? apoBPanel.apoB / (labInputs.hdl * 2) : undefined,
+   apoBApoa1Ratio:
+  apoA1 !== null && apoA1 > 0
+    ? apoBPanel.apoB / apoA1
+    : undefined,
     fai,
     cac,
     stSegment: params.stSegment,
@@ -182,6 +186,7 @@ export interface ReportFields {
   vldl?: number;
   triglycerides?: number;
   apoB?: number;
+  apoA1?: number;
   apoBApoa1Ratio?: number;
   lpa?: number;
   hsCRP?: number;
@@ -200,6 +205,7 @@ export interface ReportFields {
   patientName?: string;
   age?: number;
   sex?: 'male' | 'female';
+  
 }
 
 function ageToRange(age: number): string {
@@ -265,6 +271,7 @@ export interface SimState {
 
   // ── Report Upload State ────────────────────────────────────────────────────
   hsCRP: number;
+  apoA1: number | null;
   hba1c: number;
   fastingGlucose: number;
   postprandialGlucose: number;
@@ -485,6 +492,7 @@ export const useSimStore = create<SimState>((set, get) => ({
 
   // Report upload state
   hsCRP: 0,
+  apoA1: null,
   hba1c: 0,
   fastingGlucose: 0,
   postprandialGlucose: 0,
@@ -542,7 +550,8 @@ export const useSimStore = create<SimState>((set, get) => ({
         s.labInputs,
         s.apoBPanel,
         s.fai,
-        s.cac
+        s.cac,
+          s.apoA1
       );
       return {
         params: updatedParams,
@@ -1021,7 +1030,8 @@ export const useSimStore = create<SimState>((set, get) => ({
       latestState.labInputs,
       latestState.apoBPanel,
       latestState.fai,
-      latestState.cac
+      latestState.cac,
+        fields.apoA1 ?? latestState.apoA1
     );
 
     // Set scenario context to reflect uploaded clinical data so landing page displays actual values
@@ -1052,6 +1062,7 @@ export const useSimStore = create<SimState>((set, get) => ({
         : null,
       // Update report-specific biomarkers
       ...(fields.hsCRP !== undefined ? { hsCRP: fields.hsCRP } : {}),
+      ...(fields.apoA1 !== undefined ? { apoA1: fields.apoA1 } : {}),
       ...(fields.hba1c !== undefined ? { hba1c: fields.hba1c } : {}),
       ...(fields.fastingGlucose !== undefined ? { fastingGlucose: fields.fastingGlucose } : {}),
       ...(fields.postprandialGlucose !== undefined ? { postprandialGlucose: fields.postprandialGlucose } : {}),
@@ -1112,6 +1123,7 @@ export const useSimStore = create<SimState>((set, get) => ({
     // Reset report state
     set({
       hsCRP: 0,
+      apoA1: null,
       hba1c: 0,
       fastingGlucose: 0,
       postprandialGlucose: 0,

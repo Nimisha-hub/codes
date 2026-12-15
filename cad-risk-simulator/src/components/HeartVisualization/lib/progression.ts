@@ -6,7 +6,8 @@
  * our own visual scaling, not a validated prediction. Needs clinical review.
  *
  * Order of evidence for where the artery is today:
- *   1. CT angiogram stenosis grade (if the report has one)
+ *   1. CT angiogram stenosis grade (if the re
+ * port has one)
  *   2. Coronary calcium score (> 0), nudged a little by the risk factors
  *   3. Risk factors alone (blood pressure, lipids, glucose, lifestyle, age)
  * The risk factors always set how fast it worsens "if nothing changes".
