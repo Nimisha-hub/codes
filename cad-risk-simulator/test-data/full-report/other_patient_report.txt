@@ -1,0 +1,7 @@
+SAMPLE DIAGNOSTICS CENTRE - BENGALURU   (SYNTHETIC TEST REPORT - NOT A REAL PATIENT)
+Patient Name : Mr. Arjun Shetty                 Age/Sex : 61 Y / M
+UHID : SYN-2026-0611                            Report Date : 12/12/2026
+
+Total Cholesterol             198        mg/dL      < 200
+Triglycerides                 166        mg/dL      < 150
+Blood Pressure                134/86     mmHg

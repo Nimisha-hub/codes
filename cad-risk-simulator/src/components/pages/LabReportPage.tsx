@@ -230,19 +230,22 @@ function LabFieldAuto({
 // ── Main Page Component ──────────────────────────────────────────────────────
 
 export function LabReportPage() {
-  const { labInputs, setLabInputs, apoBPanel } = useSimStore(
+  const { labInputs, setLabInputs, apoBPanel, reportedApoBRatio, reportedApoB } = useSimStore(
     useShallow(s => ({
       labInputs: s.labInputs,
       setLabInputs: s.setLabInputs,
       apoBPanel: s.apoBPanel,
+      reportedApoBRatio: s.uploadedReport?.extractedFields?.apoBApoa1Ratio,
+      reportedApoB: s.uploadedReport?.extractedFields?.apoB,
     }))
   );
 
   const { nonHDL, ldl, apoB, friedewaldValid } = apoBPanel;
 
-  // Proxy ApoA1 ≈ HDL × 2.0 (display only)
+  // The ratio printed on an applied report; otherwise estimated with ApoA1 ≈ HDL × 2.0
   const apoA1 = labInputs.hdl * 2.0;
-  const apoBApoa1Ratio = apoA1 > 0 ? (apoB / apoA1).toFixed(2) : '—';
+  const apoBApoa1Ratio =
+    reportedApoBRatio !== undefined ? reportedApoBRatio.toFixed(2) : apoA1 > 0 ? (apoB / apoA1).toFixed(2) : '—';
 
   return (
     <div className="lr-page">
@@ -331,13 +334,13 @@ export function LabReportPage() {
             refNote="Non-HDL = TC − HDL · AHA secondary target"
           />
           <LabFieldAuto
-            label="APOLIPOPROTEIN B (APOB) (ESTIMATED)"
+            label={reportedApoB !== undefined ? 'APOLIPOPROTEIN B (APOB) (FROM REPORT)' : 'APOLIPOPROTEIN B (APOB) (ESTIMATED)'}
             value={apoB.toFixed(1)}
             unit="mg/dL"
-            refNote="ApoB = 0.65 × Non-HDL + 6.3 · Sniderman et al."
+            refNote={reportedApoB !== undefined ? 'Measured value from the applied report' : 'ApoB = 0.65 × Non-HDL + 6.3 · Sniderman et al.'}
           />
           <LabFieldAuto
-            label="APOB / APOA1 RATIO"
+            label={reportedApoBRatio !== undefined ? 'APOB / APOA1 RATIO (FROM REPORT)' : 'APOB / APOA1 RATIO'}
             value={apoBApoa1Ratio}
             unit=""
             refNote="Ref: < 0.80 desirable · INTERHEART"

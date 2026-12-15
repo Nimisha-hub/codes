@@ -62,6 +62,47 @@ export interface MergedReportsResult {
   summaryNotes: string[];
   sourceReportsCount: number;
   hasUnresolvedConflicts: boolean;
+  /**
+   * Why the reports look like they belong to different patients (empty if not):
+   * different names, or a different sex. Applying such a set would mix two people.
+   */
+  patientMismatch: string[];
+}
+
+/** Lower-case name words of 2+ letters, without titles ("Smt. Anjali Rao" -> ["anjali", "rao"]). */
+function nameWords(name: string): string[] {
+  return name
+    .toLowerCase()
+    .replace(/[^a-z\s]/g, ' ')
+    .split(/\s+/)
+    .filter((w) => w.length >= 2 && !/^(?:mr|mrs|ms|miss|dr|smt|shri|sri|kum|kumari|master)$/.test(w));
+}
+
+/**
+ * Reports that look like they belong to different patients. Names differ when they share
+ * no word ("Anjali Rao" vs "Suresh Gowda"; "Rajesh K. Sharma" and "RAJESH SHARMA" match).
+ * Patient IDs are not compared: each lab issues its own. Ages are not compared either:
+ * reports can be years apart.
+ */
+export function detectPatientMismatch(reports: ProcessedReportInput[]): string[] {
+  const reasons: string[] = [];
+  const named = reports
+    .map((r) => ({ file: r.fileName, name: r.result.patientName ?? r.result.fields.patientName }))
+    .filter((r): r is { file: string; name: string } => Boolean(r.name));
+  for (let i = 1; i < named.length; i++) {
+    const a = nameWords(named[0].name);
+    const b = nameWords(named[i].name);
+    if (a.length && b.length && !a.some((w) => b.includes(w))) {
+      reasons.push(`Different names: "${named[0].name}" (${named[0].file}) and "${named[i].name}" (${named[i].file})`);
+    }
+  }
+  const sexed = reports.filter((r) => r.result.fields.sex);
+  const firstSex = sexed[0]?.result.fields.sex;
+  const other = sexed.find((r) => r.result.fields.sex !== firstSex);
+  if (other) {
+    reasons.push(`Different sex: ${firstSex} (${sexed[0].fileName}) and ${other.result.fields.sex} (${other.fileName})`);
+  }
+  return reasons;
 }
 
 /**
@@ -275,6 +316,7 @@ export function mergeExtractedReports(
     summaryNotes,
     sourceReportsCount: reports.length,
     hasUnresolvedConflicts,
+    patientMismatch: detectPatientMismatch(reports),
   };
 }
 

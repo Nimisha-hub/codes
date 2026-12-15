@@ -137,6 +137,70 @@ async function runTests() {
   assertEqual('PDF FAI', pdfRes.fields.fai, -92);
   assertEqual('PDF Stenosis', pdfRes.fields.stenosisSeverity, '>70%');
 
+  // ── TEST 6: Sex and age in common Indian lab-report layouts ───────────────
+  // Before Dec 2026, combined "Age/Sex : 52 Yrs/F" layouts weren't read, so female
+  // patients stayed at the profile default (male).
+  console.log('\n--- Test 6: Sex and Age Layouts ---');
+  const demographicCases = [
+    ['Name : Mrs. Lakshmi R\nAge/Sex : 52 Yrs/F', 'female', 52, 'Lakshmi R'],
+    ['Patient Name: Ms. Priya\nAge / Gender : 34 Y / Female', 'female', 34, 'Priya'],
+    ['Age/Gender: 45 Years/Female', 'female', 45],
+    ['Sex : Female', 'female', undefined],
+    ['Gender: FEMALE', 'female', undefined],
+    ['Age : 52 Years  Sex : F', 'female', 52],
+    ['Sex/Age : F/52', 'female', 52],
+    ['Gender/Age : Female / 34 Yrs', 'female', 34],
+    ['Age: 52Y/F', 'female', 52],
+    ['52 Y / Female', 'female', undefined],
+    ['Name: MRS SUNITA DEVI   Age: 58 Yrs', 'female', 58, 'SUNITA DEVI'],
+    ['Patient Name : Smt. Kavitha N\nAge : 61 Years', 'female', 61, 'Kavitha N'],
+    ['Age/Sex : 47 Yrs/M', 'male', 47],
+    ['Patient Name: Mr. Ravi Kumar\nAge: 50', 'male', 50, 'Ravi Kumar'],
+    // no sex in the report: must stay unset (never guessed from a doctor's initial)
+    ['Age/Sex : 52 Yrs   Ref. By : Dr M Rao', undefined, 52],
+    ['Age/Sex : 52 Yrs Ref By: Dr. M. Rao', undefined, 52],
+  ];
+  for (const [text, sex, age, name] of demographicCases) {
+    const r = parseClinicalText(text);
+    assertEqual(`Sex for ${JSON.stringify(text)}`, r.fields.sex, sex);
+    assertEqual(`Age for ${JSON.stringify(text)}`, r.fields.age, age);
+    if (name) assertEqual(`Name for ${JSON.stringify(text)}`, r.fields.patientName, name);
+  }
+
+  // more layouts: age in brackets after the name, OCR joining columns with one space
+  assertEqual('Bracket age', parseClinicalText('NAME : MR RAJESH KUMAR (52Y/M)').fields.age, 52);
+  assertEqual('OCR-joined name', parseClinicalText('Patient Name : Mrs. Deepa S Age/Sex : 39 Yrs/F').fields.patientName, 'Deepa S');
+  // OCR often reads the 1 in HbA1c as a lowercase L
+  assertEqual('OCR HbAlc', parseClinicalText('HbAlc 6.4 % <5.7').fields.hba1c, 6.4);
+  // text PDFs often put two spaces between every word: a double space is not a column break
+  assertEqual('PDF double-spaced name', parseClinicalText('Patient  Name  :  Mrs.  Meera  Nair  Age/Sex : 58 Y / F').fields.patientName, 'Meera Nair');
+  assertEqual('Name then column', parseClinicalText('Patient Name : Meera Nair        Ward 4').fields.patientName, 'Meera Nair');
+
+  // ── TEST 7: CT stenosis grade and plaque location ─────────────────────────
+  // Before Dec 2026 only the first "stenosis" was read and only "50-70"/">70" were
+  // understood, so "mixed plaque causing 50-69% stenosis" became 'none', and every vessel
+  // named anywhere (even "no significant stenosis") was listed as a plaque location.
+  console.log('\n--- Test 7: CT Stenosis and Plaque Location ---');
+  const ctCases = [
+    ['LAD: proximal segment shows mixed plaque causing 50-69% stenosis.\nLCx and RCA: no significant stenosis.', '50-70%', ['LAD']],
+    ['Maximal Stenosis Severity: >70%', '>70%', undefined],
+    ['Mid RCA shows 70-99% stenosis with non-calcified plaque.', '>70%', ['RCA']],
+    ['Proximal LAD: mild (25-49%) stenosis. LCx normal.', '<50%', ['LAD']],
+    ['Impression: CAD-RADS 4A. Severe stenosis of proximal LAD.', '>70%', ['LAD']],
+    ['CAD-RADS 3', '50-70%', undefined],
+    ['Total occlusion of the mid RCA.', '>70%', ['RCA']],
+    ['No significant coronary stenosis. All vessels patent.', 'none', undefined],
+    ['Stenosis of 50-69% in the left main.', '50-70%', ['LM']],
+    ['LAD: moderately narrowed (50%). RCA: no stenosis.', '50-70%', ['LAD']],
+    ['Plaque Location: LAD, LCx', undefined, ['LAD', 'LCX']],
+    ['Total Cholesterol 200 mg/dL', undefined, undefined],
+  ];
+  for (const [text, sev, loc] of ctCases) {
+    const r = parseClinicalText(text);
+    assertEqual(`Stenosis for ${JSON.stringify(text)}`, r.fields.stenosisSeverity, sev);
+    assertEqual(`Location for ${JSON.stringify(text)}`, r.fields.plaqueLocation, loc);
+  }
+
   console.log(`\n===========================================`);
   console.log(`TOTAL PASSED: ${passed}`);
   console.log(`TOTAL FAILED: ${failed}`);

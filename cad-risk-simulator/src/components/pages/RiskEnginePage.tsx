@@ -80,8 +80,13 @@ const BREAKDOWN_ROWS: BreakdownRow[] = [
 // ── Component ────────────────────────────────────────────────────────────────
 
 export function RiskEnginePage() {
-  const snapshot = useSimStore(s => s.snapshot);
+  const rawSnapshot = useSimStore(s => s.snapshot);
+  const labInputs = useSimStore(s => s.labInputs);
   const riskResult = useSimStore(s => s.riskResult);
+  // the engine scores measured lipids when there are any (see usePipeline), so show those
+  const snapshot = rawSnapshot && labInputs.trigsManuallySet
+    ? { ...rawSnapshot, totalCholesterol: labInputs.totalCholesterol, triglycerides: labInputs.triglycerides }
+    : rawSnapshot;
 
   // this page breaks down the rule engine, so it shows the rule engine's own score
   // (the dashboard's main score is the trained CAD model's chance of CAD)

@@ -299,9 +299,19 @@ export function ReportUploadModal({ open, onOpenChange }: ReportUploadModalProps
     }));
   };
 
+  // Applying is blocked while the reports look like two patients, or while a discrepancy has no
+  // chosen value (unresolved values are left out, so the assessment would silently miss them).
+  const applyBlockedReason = !mergedData
+    ? null
+    : mergedData.patientMismatch.length > 0
+      ? 'Remove the other patient\'s report first.'
+      : mergedData.hasUnresolvedConflicts
+        ? 'Choose a value for each discrepancy above.'
+        : null;
+
   // Apply merged results to the Arohan patient simulation state
   const handleApplyToPatient = () => {
-    if (!mergedData || successfulItems.length === 0) return;
+    if (!mergedData || successfulItems.length === 0 || applyBlockedReason) return;
 
     // 1. Build individual UploadedReport entries for all processed documents
     const now = new Date();
@@ -605,6 +615,33 @@ export function ReportUploadModal({ open, onOpenChange }: ReportUploadModalProps
                 ))}
               </div>
 
+              {/* Reports from different patients: must not be merged */}
+              {mergedData && mergedData.patientMismatch.length > 0 && (
+                <div
+                  role="alert"
+                  style={{
+                    border: '1px solid #fca5a5',
+                    background: '#fef2f2',
+                    color: '#991b1b',
+                    borderRadius: 12,
+                    padding: '12px 14px',
+                    fontSize: 13,
+                    lineHeight: 1.5,
+                  }}
+                >
+                  <div style={{ display: 'flex', gap: 8, alignItems: 'center', fontWeight: 600 }}>
+                    <AlertTriangle style={{ width: 16, height: 16, flexShrink: 0 }} />
+                    These reports seem to belong to different patients
+                  </div>
+                  <ul style={{ margin: '6px 0 6px 18px', padding: 0 }}>
+                    {mergedData.patientMismatch.map((reason) => (
+                      <li key={reason}>{reason}</li>
+                    ))}
+                  </ul>
+                  Remove the reports that aren't this patient's before applying, so two people's results aren't combined.
+                </div>
+              )}
+
               {/* Conflict Resolution Section */}
               {mergedData && mergedData.conflicts.length > 0 && (
                 <div className="report-conflict-box">
@@ -762,13 +799,20 @@ export function ReportUploadModal({ open, onOpenChange }: ReportUploadModalProps
 
             {/* "Apply to Patient Assessment" when at least one report succeeded */}
             {successCount > 0 && pendingCount === 0 && (
-              <button
-                type="button"
-                onClick={handleApplyToPatient}
-                className="report-modal-btn-done"
-              >
-                Apply to Patient Assessment ({successCount})
-              </button>
+              <>
+                {applyBlockedReason && (
+                  <span style={{ fontSize: 12, color: '#991b1b', alignSelf: 'center', maxWidth: 260 }}>{applyBlockedReason}</span>
+                )}
+                <button
+                  type="button"
+                  onClick={handleApplyToPatient}
+                  className="report-modal-btn-done"
+                  disabled={Boolean(applyBlockedReason)}
+                  style={applyBlockedReason ? { opacity: 0.5, cursor: 'not-allowed' } : undefined}
+                >
+                  Apply to Patient Assessment ({successCount})
+                </button>
+              </>
             )}
           </div>
         </div>

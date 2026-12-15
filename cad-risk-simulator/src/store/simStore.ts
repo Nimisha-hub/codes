@@ -102,7 +102,9 @@ export function computeValidatedDiseaseSubScores(
   labInputs: LabInputs,
   apoBPanel: ApoBPanel,
   fai: number,
-  cac: number
+  cac: number,
+  /** ApoB/ApoA1 ratio printed on an applied report; otherwise estimated from HDL (ApoA1 ≈ HDL × 2) */
+  reportedApoBRatio?: number
 ): DiseaseSubScores {
   const heightM = (patientProfile.height || 170) / 100;
   const bmi = Number((patientProfile.weight / (heightM * heightM)).toFixed(1));
@@ -119,7 +121,7 @@ export function computeValidatedDiseaseSubScores(
     ldl: apoBPanel.ldl,
     nonHDL: apoBPanel.nonHDL,
     apoB: apoBPanel.apoB,
-    apoBApoa1Ratio: labInputs.hdl > 0 ? apoBPanel.apoB / (labInputs.hdl * 2) : undefined,
+    apoBApoa1Ratio: reportedApoBRatio ?? (labInputs.hdl > 0 ? apoBPanel.apoB / (labInputs.hdl * 2) : undefined),
     fai,
     cac,
     stSegment: params.stSegment,
@@ -560,7 +562,8 @@ export const useSimStore = create<SimState>((set, get) => ({
         s.labInputs,
         s.apoBPanel,
         s.fai,
-        s.cac
+        s.cac,
+        s.uploadedReport?.extractedFields?.apoBApoa1Ratio
       );
       return {
         params: updatedParams,
@@ -658,7 +661,8 @@ export const useSimStore = create<SimState>((set, get) => ({
         s.labInputs,
         s.apoBPanel,
         s.fai,
-        s.cac
+        s.cac,
+        s.uploadedReport?.extractedFields?.apoBApoa1Ratio
       );
       return {
         patientProfile: updatedProfile,
@@ -733,7 +737,8 @@ export const useSimStore = create<SimState>((set, get) => ({
         s.labInputs,
         s.apoBPanel,
         clamped,
-        s.cac
+        s.cac,
+        s.uploadedReport?.extractedFields?.apoBApoa1Ratio
       );
       return {
         fai: clamped,
@@ -765,7 +770,8 @@ export const useSimStore = create<SimState>((set, get) => ({
         s.labInputs,
         s.apoBPanel,
         s.fai,
-        clamped
+        clamped,
+        s.uploadedReport?.extractedFields?.apoBApoa1Ratio
       );
       return {
         cac: clamped,
@@ -829,7 +835,8 @@ export const useSimStore = create<SimState>((set, get) => ({
         newLabInputs,
         newApoBPanel,
         s.fai,
-        s.cac
+        s.cac,
+        s.uploadedReport?.extractedFields?.apoBApoa1Ratio
       );
 
       return {
@@ -1045,7 +1052,8 @@ export const useSimStore = create<SimState>((set, get) => ({
       latestState.labInputs,
       latestState.apoBPanel,
       latestState.fai,
-      latestState.cac
+      latestState.cac,
+      latestState.uploadedReport?.extractedFields?.apoBApoa1Ratio
     );
 
     // Set scenario context to reflect uploaded clinical data so landing page displays actual values

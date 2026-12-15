@@ -1,0 +1,38 @@
+{
+  "fields": {
+    "patientName": "Meera Nair",
+    "patientId": "SYN-2026-0458",
+    "age": 58,
+    "sex": "female",
+    "systolic": 148,
+    "diastolic": 92,
+    "heartRate": 84,
+    "bmi": 29.4,
+    "totalCholesterol": 236,
+    "hdl": 41,
+    "ldl": 152,
+    "vldl": 43,
+    "triglycerides": 214,
+    "apoB": 128,
+    "apoBApoa1Ratio": 0.96,
+    "lpa": 62,
+    "hsCRP": 3.8,
+    "fastingGlucose": 118,
+    "postprandialGlucose": 176,
+    "hba1c": 6.4,
+    "cac": 186,
+    "fai": -68,
+    "plaqueType": "mixed",
+    "plaqueLocation": [
+      "LAD",
+      "LCX"
+    ],
+    "stenosisSeverity": "50-70%"
+  },
+  "unmapped": [
+    "Serum Creatinine",
+    "Hemoglobin",
+    "TSH"
+  ],
+  "reportDate": "14/12/2026"
+}
