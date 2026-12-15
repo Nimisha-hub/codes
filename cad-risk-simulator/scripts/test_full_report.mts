@@ -3,7 +3,7 @@
  *
  * Reads test-data/full-report/full_test_report.{txt,pdf} (and the scanned PNG with --ocr)
  * through the same functions the upload modal uses, and checks:
- *   - all 25 fields come out with the expected value (expected.json)
+ *   - all 26 fields come out with the expected value (expected.json)
  *   - no field is read that the report doesn't contain
  *   - the report date is read
  *   - tests the model doesn't use (creatinine, haemoglobin, TSH) are listed as unmapped
@@ -12,6 +12,9 @@
  *   - with another patient's report (other_patient_report.txt) the merge flags different patients
  *   - with Meera's repeat report (repeat_report_edited.txt, cholesterol 251) the merge asks which
  *     cholesterol to use, and uses the one chosen
+ *   - the ApoB/ApoA1 ratio is measured only: the report's ratio, else ApoB ÷ measured ApoA1,
+ *     else not available (no HDL × 2 estimate), in the disease score and in the store; loading a
+ *     preset clears the report's ApoA1 and ratio, and editing other values keeps them in the score
  *
  * Run from cad-risk-simulator/:
  *   npx tsx scripts/test_full_report.mts          text + PDF
@@ -23,6 +26,10 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { parseClinicalText, extractFromPdf, extractFromImage } from '../src/services/clinicalExtractor.ts';
 import { mergeExtractedReports } from '../src/services/multiReportMerger.ts';
+import { resolveApoBApoA1Ratio } from '../src/features/apoRatio.ts';
+import { computeDiseaseSubScores } from '../src/riskEngine/diseaseSubScores.ts';
+import { useSimStore } from '../src/store/simStore.ts';
+import { SCENARIO_PRESETS } from '../src/presets/index.ts';
 
 const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'test-data', 'full-report');
 const expected = JSON.parse(readFileSync(path.join(dir, 'expected.json'), 'utf8')) as {
@@ -103,6 +110,38 @@ check(unresolved.mergedFields.totalCholesterol === undefined, 'repeat report: no
 const chosen = mergeExtractedReports(pair, { totalCholesterol: 1 });
 check(chosen.mergedFields.totalCholesterol === 251 && !chosen.hasUnresolvedConflicts, 'repeat report: chosen value 251 used', `got ${chosen.mergedFields.totalCholesterol}`);
 check(chosen.mergedFields.ldl === 152 && chosen.mergedFields.hdl === 41, 'repeat report: other values kept', `ldl ${chosen.mergedFields.ldl}, hdl ${chosen.mergedFields.hdl}`);
+
+console.log('\nApoB/ApoA1 ratio (measured only)');
+const near = (a: number | undefined, b: number) => a !== undefined && Math.abs(a - b) < 0.005;
+const fromReport = resolveApoBApoA1Ratio(0.96, 134, 128);
+check(fromReport?.source === 'report' && near(fromReport.value, 0.96), "the report's ratio wins", JSON.stringify(fromReport));
+const fromApoA1 = resolveApoBApoA1Ratio(undefined, 134, 128);
+check(fromApoA1?.source === 'measured-apoa1' && near(fromApoA1.value, 128 / 134), 'else ApoB ÷ measured ApoA1', JSON.stringify(fromApoA1));
+check(resolveApoBApoA1Ratio(undefined, null, 128) === undefined, 'no ApoA1 and no ratio: not available', '');
+
+// Disease score: with ApoA1 unknown, HDL must not feed the ratio any more (no HDL × 2 estimate)
+const base = { totalCholesterol: 236, triglycerides: 214, ldl: 152, nonHDL: 195, apoB: 128 };
+const athero = (x: object) => computeDiseaseSubScores({ ...base, ...x } as any).atherosclerosis;
+check(athero({ hdl: 41 }) === athero({ hdl: 90 }), 'no ApoA1: HDL does not change the atherosclerosis score', `${athero({ hdl: 41 })} vs ${athero({ hdl: 90 })}`);
+check(athero({ hdl: 41, apoBApoa1Ratio: 1.2 }) > athero({ hdl: 41, apoBApoa1Ratio: 0.5 }), 'with a ratio: a higher ratio raises the score', '');
+
+// Store: apply the report, edit other values, then load a preset
+const store = useSimStore.getState();
+store.setReportFields(pdf.fields);
+let st = useSimStore.getState();
+check(st.apoA1 === 134 && st.reportedApoBRatio === 0.96, 'store keeps the report ApoA1 134 and ratio 0.96', `apoA1 ${st.apoA1}, ratio ${st.reportedApoBRatio}`);
+const withRatio = st.diseaseSubScores.atherosclerosis;
+st.setFai(-68.5);
+st.setPatientProfile({ smokingStatus: st.patientProfile.smokingStatus });
+st = useSimStore.getState();
+const expectedAthero = computeDiseaseSubScores({
+  totalCholesterol: st.labInputs.totalCholesterol, hdl: st.labInputs.hdl, triglycerides: st.labInputs.triglycerides,
+  ldl: st.apoBPanel.ldl, nonHDL: st.apoBPanel.nonHDL, apoB: st.apoBPanel.apoB, apoBApoa1Ratio: 0.96, fai: st.fai, cac: st.cac,
+} as any).atherosclerosis;
+check(Math.abs(st.diseaseSubScores.atherosclerosis - expectedAthero) < 1e-9, 'editing FAI / profile keeps the ratio in the score', `got ${st.diseaseSubScores.atherosclerosis}, expected ${expectedAthero} (before edits ${withRatio})`);
+st.applyProfile(SCENARIO_PRESETS[0].id);
+st = useSimStore.getState();
+check(st.apoA1 === null && st.reportedApoBRatio === null, 'loading a preset clears the report ApoA1 and ratio', `apoA1 ${st.apoA1}, ratio ${st.reportedApoBRatio}`);
 
 if (process.argv.includes('--ocr')) {
   const png = readFileSync(path.join(dir, 'full_test_report_scanned.png'));

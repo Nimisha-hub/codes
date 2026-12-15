@@ -26,6 +26,7 @@ import {
   LP_A_REFERENCE,
 } from '../features/apoBCalculation';
 import { DiseaseSubScores, computeDiseaseSubScores } from '../riskEngine/diseaseSubScores';
+import { apoRatioFromState, resolveApoBApoA1Ratio } from '../features/apoRatio';
 import {
   PatientProfileData,
   DEFAULT_PATIENT_PROFILE_DATA,
@@ -103,8 +104,8 @@ export function computeValidatedDiseaseSubScores(
   apoBPanel: ApoBPanel,
   fai: number,
   cac: number,
-  /** ApoB/ApoA1 ratio printed on an applied report; otherwise estimated from HDL (ApoA1 ≈ HDL × 2) */
-  reportedApoBRatio?: number
+  /** Measured ApoB/ApoA1 ratio (features/apoRatio); left out of the score when undefined */
+  apoBApoa1Ratio?: number
 ): DiseaseSubScores {
   const heightM = (patientProfile.height || 170) / 100;
   const bmi = Number((patientProfile.weight / (heightM * heightM)).toFixed(1));
@@ -121,7 +122,7 @@ export function computeValidatedDiseaseSubScores(
     ldl: apoBPanel.ldl,
     nonHDL: apoBPanel.nonHDL,
     apoB: apoBPanel.apoB,
-    apoBApoa1Ratio: reportedApoBRatio ?? (labInputs.hdl > 0 ? apoBPanel.apoB / (labInputs.hdl * 2) : undefined),
+    apoBApoa1Ratio,
     fai,
     cac,
     stSegment: params.stSegment,
@@ -199,6 +200,8 @@ export interface ReportFields {
   vldl?: number;
   triglycerides?: number;
   apoB?: number;
+  /** Measured ApoA1 (mg/dL) */
+  apoA1?: number;
   apoBApoa1Ratio?: number;
   lpa?: number;
   hsCRP?: number;
@@ -284,6 +287,10 @@ export interface SimState {
 
   // ── Report Upload State ────────────────────────────────────────────────────
   hsCRP: number;
+  /** Measured ApoA1 (mg/dL) from an applied report or manual entry; null when not measured */
+  apoA1: number | null;
+  /** ApoB/ApoA1 ratio printed on an applied report or entered manually; null when not given */
+  reportedApoBRatio: number | null;
   hba1c: number;
   fastingGlucose: number;
   postprandialGlucose: number;
@@ -505,6 +512,8 @@ export const useSimStore = create<SimState>((set, get) => ({
 
   // Report upload state
   hsCRP: 0,
+  apoA1: null,
+  reportedApoBRatio: null,
   hba1c: 0,
   fastingGlucose: 0,
   postprandialGlucose: 0,
@@ -563,7 +572,7 @@ export const useSimStore = create<SimState>((set, get) => ({
         s.apoBPanel,
         s.fai,
         s.cac,
-        s.uploadedReport?.extractedFields?.apoBApoa1Ratio
+        apoRatioFromState(s)?.value
       );
       return {
         params: updatedParams,
@@ -641,6 +650,9 @@ export const useSimStore = create<SimState>((set, get) => ({
         apoBPanel: newApoBPanel,
         fai: faiVal,
         cac: cacVal,
+        // a preset is a different patient: the report's measured ApoA1 / ratio no longer apply
+        apoA1: null,
+        reportedApoBRatio: null,
         diseaseSubScores: nextScores,
         // CVD-specific state
         activeDiseaseParams: profile.diseaseParameters ?? null,
@@ -662,7 +674,7 @@ export const useSimStore = create<SimState>((set, get) => ({
         s.apoBPanel,
         s.fai,
         s.cac,
-        s.uploadedReport?.extractedFields?.apoBApoa1Ratio
+        apoRatioFromState(s)?.value
       );
       return {
         patientProfile: updatedProfile,
@@ -718,6 +730,9 @@ export const useSimStore = create<SimState>((set, get) => ({
       apoBPanel: newApoB,
       fai: finalFai,
       cac: finalCac,
+      // a random patient: the report's measured ApoA1 / ratio no longer apply
+      apoA1: null,
+      reportedApoBRatio: null,
       diseaseSubScores: nextScores,
       activeProfile: null,
       // Clear CVD-specific state on randomize
@@ -738,7 +753,7 @@ export const useSimStore = create<SimState>((set, get) => ({
         s.apoBPanel,
         clamped,
         s.cac,
-        s.uploadedReport?.extractedFields?.apoBApoa1Ratio
+        apoRatioFromState(s)?.value
       );
       return {
         fai: clamped,
@@ -771,7 +786,7 @@ export const useSimStore = create<SimState>((set, get) => ({
         s.apoBPanel,
         s.fai,
         clamped,
-        s.uploadedReport?.extractedFields?.apoBApoa1Ratio
+        apoRatioFromState(s)?.value
       );
       return {
         cac: clamped,
@@ -836,7 +851,7 @@ export const useSimStore = create<SimState>((set, get) => ({
         newApoBPanel,
         s.fai,
         s.cac,
-        s.uploadedReport?.extractedFields?.apoBApoa1Ratio
+        resolveApoBApoA1Ratio(s.reportedApoBRatio, s.apoA1, newApoBPanel.apoB)?.value
       );
 
       return {
@@ -1053,7 +1068,11 @@ export const useSimStore = create<SimState>((set, get) => ({
       latestState.apoBPanel,
       latestState.fai,
       latestState.cac,
-      latestState.uploadedReport?.extractedFields?.apoBApoa1Ratio
+      resolveApoBApoA1Ratio(
+        fields.apoBApoa1Ratio ?? latestState.reportedApoBRatio,
+        fields.apoA1 ?? latestState.apoA1,
+        latestState.apoBPanel.apoB
+      )?.value
     );
 
     // Set scenario context to reflect uploaded clinical data so landing page displays actual values
@@ -1084,6 +1103,8 @@ export const useSimStore = create<SimState>((set, get) => ({
         : null,
       // Update report-specific biomarkers
       ...(fields.hsCRP !== undefined ? { hsCRP: fields.hsCRP } : {}),
+      ...(fields.apoA1 !== undefined ? { apoA1: fields.apoA1 } : {}),
+      ...(fields.apoBApoa1Ratio !== undefined ? { reportedApoBRatio: fields.apoBApoa1Ratio } : {}),
       ...(fields.hba1c !== undefined ? { hba1c: fields.hba1c } : {}),
       ...(fields.fastingGlucose !== undefined ? { fastingGlucose: fields.fastingGlucose } : {}),
       ...(fields.postprandialGlucose !== undefined ? { postprandialGlucose: fields.postprandialGlucose } : {}),
@@ -1144,6 +1165,8 @@ export const useSimStore = create<SimState>((set, get) => ({
     // Reset report state
     set({
       hsCRP: 0,
+      apoA1: null,
+      reportedApoBRatio: null,
       hba1c: 0,
       fastingGlucose: 0,
       postprandialGlucose: 0,

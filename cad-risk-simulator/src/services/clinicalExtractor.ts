@@ -631,6 +631,31 @@ export function parseClinicalText(rawText: string, pageNumber?: number): Extract
     });
   }
 
+  // 10b. Apolipoprotein A1 (ApoA1) (mg/dL or g/L). Measured only: the app no longer estimates
+  // it from HDL. Lines with both ApoB and ApoA1 in ratio form are left to the ratio below.
+  // (OCR often reads the 1 in "A1" as a lowercase L)
+  const APOA1_NAME = /(?:Apolipoprotein\s*[-–]?\s*A\s*-?\s*(?:1|I|l)\b(?:\s*\(\s*Apo\s*A\s*-?\s*(?:1|I|l)\s*\))?|Apo\s*[-–]?\s*A\s*-?\s*(?:1|I|l)\b)/i;
+  const apoA1Text = text
+    .split('\n')
+    .filter((line) => !(/Apo(?:lipoprotein)?\s*[-–]?\s*B/i.test(line) && APOA1_NAME.test(line) && /ratio|[/\\:]\s*Apo/i.test(line)))
+    .join('\n');
+  const apoA1 = extractNumericMetric(apoA1Text, APOA1_NAME, 20, 300, (val, unit) =>
+    unit && /g\/[ld]/i.test(unit) && val < 5 ? val * 100 : val
+  );
+  if (apoA1 !== undefined) {
+    fields.apoA1 = Math.round(apoA1.value);
+    count++;
+    parameterDetails.push({
+      parameter: 'Apolipoprotein A1',
+      fieldKey: 'apoA1',
+      value: Math.round(apoA1.value),
+      unit: 'mg/dL',
+      sourcePage: pageNumber,
+      status: 'accepted',
+      rawSnippet: apoA1.rawSnippet,
+    });
+  }
+
   // 11. ApoB / ApoA1 Ratio
   const apobRatio = extractNumericMetric(
     text,
@@ -652,10 +677,11 @@ export function parseClinicalText(rawText: string, pageNumber?: number): Extract
     });
   }
 
-  // 12. Lipoprotein(a) [Lp(a)] (mg/dL)
+  // 12. Lipoprotein(a) [Lp(a)] (mg/dL). Not "Apolipoprotein A1": no letter before
+  // "Lipoprotein", and nothing but a bracket or space after the "a".
   const lpa = extractNumericMetric(
     text,
-    /(?:Lipoprotein\s*[-–]?\s*\(?\s*a\s*\)?(?:\s*\[Lp\(a\)\])?|Lp\s*\(?\s*a\s*\)?)/i,
+    /(?:(?<![A-Za-z])Lipoprotein\s*[-–]?\s*\(?\s*a\s*\)?(?![A-Za-z0-9|])(?:\s*\[Lp\(a\)\])?|\bLp\s*\(?\s*a\s*\)?(?![A-Za-z0-9|]))/i,
     0,
     400
   );

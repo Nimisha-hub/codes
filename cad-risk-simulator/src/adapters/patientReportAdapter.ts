@@ -14,6 +14,7 @@
 
 import { SimState, useSimStore } from '../store/simStore';
 import { computeDiseaseSubScores, DiseaseSubScores } from '../riskEngine/diseaseSubScores';
+import { apoRatioFromState } from '../features/apoRatio';
 
 export interface ContributorItem {
   label: string;
@@ -193,9 +194,8 @@ export function buildPatientReportData(state?: SimState): PatientReportData {
       ldl: s.apoBPanel.ldl,
       nonHDL: s.apoBPanel.nonHDL,
       apoB: s.apoBPanel.apoB,
-      apoBApoa1Ratio:
-        s.uploadedReport?.extractedFields?.apoBApoa1Ratio ??
-        (s.labInputs.hdl > 0 ? s.apoBPanel.apoB / (s.labInputs.hdl * 2) : undefined),
+      apoA1: s.apoA1,
+      apoBApoa1Ratio: apoRatioFromState(s)?.value,
       fai: s.fai,
       cac: s.cac,
       stSegment: s.params.stSegment,

@@ -170,6 +170,27 @@ async function runTests() {
   // more layouts: age in brackets after the name, OCR joining columns with one space
   assertEqual('Bracket age', parseClinicalText('NAME : MR RAJESH KUMAR (52Y/M)').fields.age, 52);
   assertEqual('OCR-joined name', parseClinicalText('Patient Name : Mrs. Deepa S Age/Sex : 39 Yrs/F').fields.patientName, 'Deepa S');
+  // ApoA1 (measured): mg/dL, g/L, short and roman-numeral names; never read from a ratio line
+  assertEqual('ApoA1 mg/dL', parseClinicalText('Apolipoprotein A1    145   mg/dL   110 - 180').fields.apoA1, 145);
+  assertEqual('ApoA1 g/L', parseClinicalText('Apolipoprotein A1    1.45   g/L   1.1 - 1.8').fields.apoA1, 145);
+  assertEqual('Apo A1 short', parseClinicalText('Apo A1 : 132 mg/dL').fields.apoA1, 132);
+  assertEqual('APO A-I spaced roman', parseClinicalText('APO A-I     128   mg/dL').fields.apoA1, 128);
+  assertEqual('ApoA-I roman', parseClinicalText('ApoA-I 126 mg/dL').fields.apoA1, 126);
+  const ratioOnly = parseClinicalText('ApoB / ApoA-1 Ratio   0.96   < 0.8');
+  assertEqual('ratio line: no ApoA1', ratioOnly.fields.apoA1, undefined);
+  assertEqual('ratio line: ratio read', ratioOnly.fields.apoBApoa1Ratio, 0.96);
+  const allThree = parseClinicalText('Apolipoprotein B 128 mg/dL\nApolipoprotein A1 140 mg/dL\nApo B/Apo A1 Ratio 0.91');
+  assertEqual('ApoB + ApoA1 + ratio: ApoA1', allThree.fields.apoA1, 140);
+  assertEqual('ApoB + ApoA1 + ratio: ApoB', allThree.fields.apoB, 128);
+  assertEqual('ApoB + ApoA1 + ratio: ratio', allThree.fields.apoBApoa1Ratio, 0.91);
+  assertEqual('OCR "Apolipoprotein Al"', parseClinicalText('Apolipoprotein Al 134 mg/dL 110 - 180').fields.apoA1, 134);
+  // Lp(a) must not be read from an ApoA1 line ("Apo-lipoprotein A1")
+  const apoThenLpa = parseClinicalText('Apolipoprotein A1 134 mg/dL 110 - 180\nLipoprotein (a) 62 mg/dL < 30');
+  assertEqual('ApoA1 line then Lp(a): Lp(a)', apoThenLpa.fields.lpa, 62);
+  assertEqual('ApoA1 line only: no Lp(a)', parseClinicalText('Apolipoprotein A1 134 mg/dL').fields.lpa, undefined);
+  assertEqual('Lp(a) short form', parseClinicalText('Lp(a) 48 mg/dL').fields.lpa, 48);
+  assertEqual('Lipoprotein(a) no space', parseClinicalText('Lipoprotein(a)  55 mg/dL').fields.lpa, 55);
+  assertEqual('ApoB line: no ApoA1', parseClinicalText('Apolipoprotein B 128 mg/dL').fields.apoA1, undefined);
   // OCR often reads the 1 in HbA1c as a lowercase L
   assertEqual('OCR HbAlc', parseClinicalText('HbAlc 6.4 % <5.7').fields.hba1c, 6.4);
   // text PDFs often put two spaces between every word: a double space is not a column break

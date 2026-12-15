@@ -16,12 +16,15 @@ import React from 'react';
 import { useSimStore } from '../../store/simStore';
 import { useShallow } from 'zustand/react/shallow';
 import { RangeIndicator } from '../RangeIndicator';
+import { apoRatioFromState } from '../../features/apoRatio';
 
 export function ApoBCard() {
-  const { apoBPanel, labInputs } = useSimStore(
+  const { apoBPanel, labInputs, apoA1, ratioValue } = useSimStore(
     useShallow((s) => ({
       apoBPanel: s.apoBPanel,
       labInputs: s.labInputs,
+      apoA1: s.apoA1,
+      ratioValue: apoRatioFromState(s)?.value,
     }))
   );
 
@@ -79,6 +82,16 @@ export function ApoBCard() {
       <span className="text-[11px]" style={{ color: apoBColor }}>
         {apoBLabel}
       </span>
+
+      {/* Measured ApoA1 from an applied lab report */}
+      <div className="flex items-center justify-between" style={{ marginTop: 'var(--space-sm)' }}>
+        <span className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+          Apolipoprotein A1 (ApoA1)
+        </span>
+        <span className="text-[13px] font-semibold tabular-nums" style={{ color: 'var(--text-primary)' }}>
+          {apoA1 != null ? `${apoA1} mg/dL` : 'Not available'}
+        </span>
+      </div>
 
       {/* Divider */}
       <div
@@ -155,15 +168,16 @@ export function ApoBCard() {
           <RangeIndicator rangeKey="hdl" value={labInputs.hdl} />
         </div>
 
-        {/* ApoB/ApoA1 ratio — computed inline from apoB (mg/dL) and hdl.
-            ApoA1 ≈ HDL × 2.0 is a rough linear proxy used here for display
-            context only; this value is not used in any risk calculation. */}
+        {/* ApoB/ApoA1 ratio: measured only (report ratio, else ApoB ÷ measured ApoA1) */}
         <div>
           <span className="text-[9px]" style={{ color: 'var(--text-tertiary)', letterSpacing: '0.04em', textTransform: 'uppercase' }}>ApoB/ApoA1 Ratio</span>
-          <RangeIndicator
-            rangeKey="apoBApoA1Ratio"
-            value={parseFloat((apoB / Math.max(1, labInputs.hdl * 2.0)).toFixed(2))}
-          />
+          {ratioValue !== undefined ? (
+            <RangeIndicator rangeKey="apoBApoA1Ratio" value={parseFloat(ratioValue.toFixed(2))} />
+          ) : (
+            <span className="text-[11px]" style={{ color: 'var(--text-tertiary)' }}>
+              Not available: needs a measured ApoA1
+            </span>
+          )}
         </div>
       </div>
 

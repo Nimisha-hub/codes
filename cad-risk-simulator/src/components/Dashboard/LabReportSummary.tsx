@@ -14,6 +14,7 @@
 import React, { useMemo } from 'react';
 import { useSimStore } from '../../store/simStore';
 import { useShallow } from 'zustand/react/shallow';
+import { apoRatioFromState } from '../../features/apoRatio';
 import { REFERENCE_RANGES, RangeKey } from '../../data/referenceRanges';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -156,9 +157,9 @@ interface LabReportSummaryProps {
 }
 
 export function LabReportSummary({ onClose }: LabReportSummaryProps) {
-  const { snapshot: rawSnapshot, apoBPanel, labInputs, patientProfile, reportedApoBRatio } = useSimStore(
+  const { snapshot: rawSnapshot, apoBPanel, labInputs, patientProfile, ratioValue } = useSimStore(
     useShallow((s) => ({
-      reportedApoBRatio: s.uploadedReport?.extractedFields?.apoBApoa1Ratio,
+      ratioValue: apoRatioFromState(s)?.value,
       snapshot:       s.snapshot,
       apoBPanel:      s.apoBPanel,
       labInputs:      s.labInputs,
@@ -178,7 +179,8 @@ export function LabReportSummary({ onClose }: LabReportSummaryProps) {
     return parseFloat((w / Math.pow(h / 100, 2)).toFixed(1));
   }, [patientProfile]);
 
-  const apoBApoa1Ratio = reportedApoBRatio ?? parseFloat((apoB / Math.max(1, labInputs.hdl * 2.0)).toFixed(2));
+  // measured only (report ratio, else ApoB ÷ measured ApoA1); N/A otherwise
+  const apoBApoa1Ratio = ratioValue !== undefined ? parseFloat(ratioValue.toFixed(2)) : undefined;
 
   return (
     <>
@@ -266,7 +268,7 @@ export function LabReportSummary({ onClose }: LabReportSummaryProps) {
           <Row label="HDL Cholesterol (HDL-C)" value={labInputs.hdl}              formattedValue={`${labInputs.hdl} mg/dL`}                                            rangeKey="hdl" />
           <Row label="LDL Cholesterol (LDL-C)" value={friedewaldValid ? ldl : undefined} formattedValue={friedewaldValid ? `${ldl.toFixed(0)} mg/dL` : 'N/A (TG>400)'}  rangeKey="ldl" />
           <Row label="Lipoprotein(a) [Lp(a)]"  value={labInputs.lpa}              formattedValue={`${labInputs.lpa.toFixed(1)} mg/dL`}                                  rangeKey="lpA" />
-          <Row label="ApoB / ApoA1 Ratio"     value={apoBApoa1Ratio}              formattedValue={`${apoBApoa1Ratio}`}                                                   rangeKey="apoBApoA1Ratio" />
+          <Row label="ApoB / ApoA1 Ratio"     value={apoBApoa1Ratio}              formattedValue={apoBApoa1Ratio !== undefined ? `${apoBApoa1Ratio}` : 'N/A (no ApoA1)'}                                                   rangeKey="apoBApoA1Ratio" />
           <Row label="Systolic Blood Pressure (SBP)" value={snapshot?.systolic}   formattedValue={snapshot ? `${snapshot.systolic} mmHg` : '—'}                         rangeKey="systolicBP" />
           <Row label="Diastolic Blood Pressure (DBP)" value={snapshot?.diastolic} formattedValue={snapshot ? `${snapshot.diastolic} mmHg` : '—'}                        rangeKey="diastolicBP" />
           <Row label="Heart Rate (HR)"        value={snapshot?.heartRate}         formattedValue={snapshot ? `${snapshot.heartRate} bpm` : '—'}                         rangeKey="heartRate" />
@@ -286,7 +288,7 @@ export function LabReportSummary({ onClose }: LabReportSummaryProps) {
             flexShrink: 0,
           }}
         >
-          Reference ranges sourced from Indian-population studies. PPG-derived values (Total Cholesterol, Triglycerides) are estimates — not direct lab measurements. ApoB/ApoA1 ratio uses ApoA1 ≈ HDL × 2.0 proxy (display only, not used in risk scoring).
+          Reference ranges sourced from Indian-population studies. Total Cholesterol and Triglycerides are the lab values when entered or uploaded, otherwise PPG estimates. The ApoB/ApoA1 ratio is shown only when measured: the report's ratio, or ApoB ÷ a measured ApoA1.
         </div>
       </div>
     </>

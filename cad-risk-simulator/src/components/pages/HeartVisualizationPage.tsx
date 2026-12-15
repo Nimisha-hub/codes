@@ -18,6 +18,7 @@ import {
 } from '../HeartVisualization/lib/progression';
 import '../HeartVisualization/styles/heart-visualization.css';
 import '../HeartVisualization/styles/heart-visualization.enhanced.v2.css';
+import { resolveApoBApoA1Ratio } from '../../features/apoRatio';
 
 type HeartStop = 'full' | 'cardio' | 'heart' | 'narrowing';
 type Mode = 'patient' | 'manual';
@@ -101,6 +102,8 @@ export function HeartVisualizationPage() {
   const params = useSimStore((s) => s.params);
   const labInputs = useSimStore((s) => s.labInputs);
   const apoBPanel = useSimStore((s) => s.apoBPanel);
+  const apoA1 = useSimStore((s) => s.apoA1);
+  const reportedApoBRatio = useSimStore((s) => s.reportedApoBRatio);
   const cac = useSimStore((s) => s.cac);
   const fai = useSimStore((s) => s.fai);
   const stenosisSeverity = useSimStore((s) => s.stenosisSeverity);
@@ -115,8 +118,9 @@ export function HeartVisualizationPage() {
 
   const sync = useRef({ cycles: 0, phase: 0, beat: 0, atrial: 0, stenosis: 0 });
 
-  const extracted = uploadedReport?.extractedFields;
   const reportApplied = uploadedReport?.status === 'applied';
+  // a report's values only count once it has been applied
+  const extracted = reportApplied ? uploadedReport?.extractedFields : undefined;
   const heartRate = params.heartRate;
 
   // Everything the animation reads, from the shared store (report values are written
@@ -132,11 +136,10 @@ export function HeartVisualizationPage() {
       totalCholesterol: labInputs.totalCholesterol,
       hdl: labInputs.hdl,
       triglycerides: labInputs.triglycerides,
-      ldl: apoBPanel.friedewaldValid || extracted?.ldl !== undefined ? apoBPanel.ldl : undefined,
+      ldl: extracted?.ldl ?? (apoBPanel.friedewaldValid ? apoBPanel.ldl : undefined),
       apoB: apoBPanel.apoB,
-      // same ApoA1 proxy as the Lab Report page (HDL x 2) when the report has no ratio
-      apoBApoa1Ratio:
-        extracted?.apoBApoa1Ratio ?? (labInputs.hdl > 0 ? apoBPanel.apoB / (labInputs.hdl * 2) : undefined),
+      // measured only: the report's ratio, else ApoB ÷ measured ApoA1 (no HDL × 2 proxy)
+      apoBApoa1Ratio: resolveApoBApoA1Ratio(reportedApoBRatio, apoA1, apoBPanel.apoB)?.value,
       lpa: labInputs.lpa,
       hsCRP: extracted?.hsCRP,
       hba1c: extracted?.hba1c,
@@ -154,7 +157,7 @@ export function HeartVisualizationPage() {
       fai,
       stenosisSeverity,
     };
-  }, [patientProfile, params, labInputs, apoBPanel, cac, fai, stenosisSeverity, extracted]);
+  }, [patientProfile, params, labInputs, apoBPanel, apoA1, reportedApoBRatio, cac, fai, stenosisSeverity, extracted]);
 
   // Trained CAD model (src/ml/cadModel.ts): same inputs and function as the store's main score
   const cad = useMemo(

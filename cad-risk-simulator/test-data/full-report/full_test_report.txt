@@ -18,6 +18,7 @@ Triglycerides                 214        mg/dL      < 150
 
 ADVANCED CARDIAC MARKERS
 Apolipoprotein B              128        mg/dL      < 90
+Apolipoprotein A1             134        mg/dL      110 - 180
 ApoB / ApoA-1 Ratio           0.96       ratio      < 0.80
 Lipoprotein (a)               62         mg/dL      < 30
 hs-CRP                        3.8        mg/L       < 1.0
