@@ -23,6 +23,7 @@ export const FIELD_LABELS: Record<keyof ReportFields, { label: string; defaultUn
   vldl: { label: 'VLDL Cholesterol', defaultUnit: 'mg/dL' },
   triglycerides: { label: 'Triglycerides', defaultUnit: 'mg/dL' },
   apoB: { label: 'Apolipoprotein B', defaultUnit: 'mg/dL' },
+  apoA1: { label: 'Apolipoprotein A1', defaultUnit: 'mg/dL' },
   apoBApoa1Ratio: { label: 'ApoB / ApoA-1 Ratio', defaultUnit: 'ratio' },
   lpa: { label: 'Lipoprotein(a)', defaultUnit: 'mg/dL' },
   hsCRP: { label: 'High-Sensitivity CRP', defaultUnit: 'mg/L' },

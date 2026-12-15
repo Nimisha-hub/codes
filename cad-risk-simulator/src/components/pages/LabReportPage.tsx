@@ -3,8 +3,11 @@
  * =====================================================
  * Accessible from sidebar "Lab Report" nav item.
  * Two-column layout (single column mobile):
- *   Left: Manual-entry fields (Total Cholesterol, HDL-C, Triglycerides, FAI, CAC, ApoA1)
+ *   Left: Manual-entry fields (Total Cholesterol, HDL-C, Triglycerides, FAI, CAC) + measured ApoA1
  *   Right: Auto-calculated fields (LDL-C, Non-HDL, ApoB, ApoB/ApoA1 Ratio, Lp(a))
+ *
+ * ApoA1 is only the measured value from an applied report (no HDL-based estimate); the
+ * ApoB/ApoA1 ratio follows features/apoRatio (report ratio, else ApoB ÷ measured ApoA1).
  *
  * Each field: label + paired slider + numeric input (synced) + reference footnote.
  * Auto-calculated fields show a read-only input with "AUTO" badge.
@@ -14,6 +17,7 @@
  */
 
 import React, { useState, useEffect, useCallback } from 'react';
+import { apoRatioFromState } from '../../features/apoRatio';
 import { useSimStore } from '../../store/simStore';
 import { useShallow } from 'zustand/react/shallow';
 import { FaiCard, CacCard } from '../Dashboard/CtBiomarkerCards';
@@ -230,22 +234,30 @@ function LabFieldAuto({
 // ── Main Page Component ──────────────────────────────────────────────────────
 
 export function LabReportPage() {
-  const { labInputs, setLabInputs, apoBPanel, reportedApoBRatio, reportedApoB } = useSimStore(
+  const { labInputs, setLabInputs, apoBPanel, apoA1, ratioValue, ratioSource, reportedApoB } = useSimStore(
     useShallow(s => ({
       labInputs: s.labInputs,
       setLabInputs: s.setLabInputs,
       apoBPanel: s.apoBPanel,
-      reportedApoBRatio: s.uploadedReport?.extractedFields?.apoBApoa1Ratio,
+      apoA1: s.apoA1,
+      ratioValue: apoRatioFromState(s)?.value,
+      ratioSource: apoRatioFromState(s)?.source,
       reportedApoB: s.uploadedReport?.extractedFields?.apoB,
     }))
   );
 
   const { nonHDL, ldl, apoB, friedewaldValid } = apoBPanel;
 
-  // The ratio printed on an applied report; otherwise estimated with ApoA1 ≈ HDL × 2.0
-  const apoA1 = labInputs.hdl * 2.0;
-  const apoBApoa1Ratio =
-    reportedApoBRatio !== undefined ? reportedApoBRatio.toFixed(2) : apoA1 > 0 ? (apoB / apoA1).toFixed(2) : '—';
+  // ApoB is "from report" only while the value shown is still the report's (editing the
+  // lipids recalculates it)
+  const apoBFromReport = reportedApoB !== undefined && Math.round(apoB) === Math.round(reportedApoB);
+  const hasApoA1 = apoA1 != null && apoA1 > 0;
+  const ratio = ratioValue !== undefined && ratioSource ? { value: ratioValue, source: ratioSource } : undefined;
+  const ratioNote = !ratio
+    ? 'Needs a measured ApoA1 or ratio from a report · Ref: < 0.80 desirable'
+    : ratio.source === 'report'
+      ? 'From the applied report · Ref: < 0.80 desirable · INTERHEART'
+      : `ApoB${apoBFromReport ? '' : ' (estimated)'} ÷ measured ApoA1 · Ref: < 0.80 desirable`;
 
   return (
     <div className="lr-page">
@@ -307,10 +319,11 @@ export function LabReportPage() {
           />
 
           <LabFieldAuto
-            label="APOLIPOPROTEIN A1 (APOA1) (PROXY)"
-            value={apoA1.toFixed(0)}
-            unit="mg/dL"
-            refNote="Proxy: HDL × 2.0 · Display only"
+            label="APOLIPOPROTEIN A1 (APOA1)"
+            value={hasApoA1 ? apoA1.toFixed(0) : 'Not available'}
+            unit={hasApoA1 ? 'mg/dL' : ''}
+            refNote={hasApoA1 ? 'Measured value from the applied report' : 'Upload a lab report with ApoA1 to show it'}
+            invalid={!hasApoA1}
           />
         </div>
 
@@ -334,16 +347,17 @@ export function LabReportPage() {
             refNote="Non-HDL = TC − HDL · AHA secondary target"
           />
           <LabFieldAuto
-            label={reportedApoB !== undefined ? 'APOLIPOPROTEIN B (APOB) (FROM REPORT)' : 'APOLIPOPROTEIN B (APOB) (ESTIMATED)'}
+            label={apoBFromReport ? 'APOLIPOPROTEIN B (APOB) (FROM REPORT)' : 'APOLIPOPROTEIN B (APOB) (ESTIMATED)'}
             value={apoB.toFixed(1)}
             unit="mg/dL"
-            refNote={reportedApoB !== undefined ? 'Measured value from the applied report' : 'ApoB = 0.65 × Non-HDL + 6.3 · Sniderman et al.'}
+            refNote={apoBFromReport ? 'Measured value from the applied report' : 'ApoB = 0.65 × Non-HDL + 6.3 · Sniderman et al.'}
           />
           <LabFieldAuto
-            label={reportedApoBRatio !== undefined ? 'APOB / APOA1 RATIO (FROM REPORT)' : 'APOB / APOA1 RATIO'}
-            value={apoBApoa1Ratio}
+            label={ratio?.source === 'report' ? 'APOB / APOA1 RATIO (FROM REPORT)' : 'APOB / APOA1 RATIO'}
+            value={ratio ? ratio.value.toFixed(2) : 'Not available'}
             unit=""
-            refNote="Ref: < 0.80 desirable · INTERHEART"
+            refNote={ratioNote}
+            invalid={!ratio}
           />
           <LabField
             label="LIPOPROTEIN(A) [LP(A)]"

@@ -1,6 +1,6 @@
 """Builds the full-coverage synthetic report used by scripts/test_full_report.mts.
 
-One invented patient, every field the report reader extracts (25), in a realistic
+One invented patient, every field the report reader extracts (26), in a realistic
 Indian lab layout: reference ranges beside each result, a combined Age/Sex field,
 a title before the name, a CT angiography page, and tests the model does not use
 (they must be listed as unmapped, never assigned to a model field).
@@ -49,6 +49,7 @@ LAB_PAGE = HEADER + [
     "",
     "ADVANCED CARDIAC MARKERS",
     "Apolipoprotein B              128        mg/dL      < 90",
+    "Apolipoprotein A1             134        mg/dL      110 - 180",
     "ApoB / ApoA-1 Ratio           0.96       ratio      < 0.80",
     "Lipoprotein (a)               62         mg/dL      < 30",
     "hs-CRP                        3.8        mg/L       < 1.0",
@@ -92,6 +93,7 @@ EXPECTED = {
     "vldl": 43,
     "triglycerides": 214,
     "apoB": 128,
+    "apoA1": 134,
     "apoBApoa1Ratio": 0.96,
     "lpa": 62,
     "hsCRP": 3.8,
