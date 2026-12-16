@@ -240,6 +240,48 @@ async function runTests() {
     assertEqual(`Location for ${JSON.stringify(text)}`, r.fields.plaqueLocation, loc);
   }
 
+  // ── TEST 8: heart test reports (ECG, echo, MRI, stress test, cath, carotid) ──────
+  // test-data/imaging-reports showed these read wrongly before Dec 2026: an ECG's PR interval
+  // as the heart rate, "diastolic dysfunction" as blood pressure, a carotid plaque as
+  // coronary narrowing, and an old heart attack not read at all.
+  console.log('\n--- Test 8: Heart test reports ---');
+  const P8 = (t) => parseClinicalText(t).fields;
+  assertEqual('ECG: "Rate", not the PR interval', P8('Rate: 76 bpm   PR: 160 ms   QRS: 90 ms').heartRate, 76);
+  assertEqual('ECG: ventricular rate', P8('Ventricular rate: 88 bpm   PR: 172 ms').heartRate, 88);
+  assertEqual('ECG: PR interval alone is no heart rate', P8('PR interval: 160 ms. QTc 410 ms').heartRate, undefined);
+  assertEqual('PR as pulse rate still read', P8('BP: 130/80 mmHg   PR: 78/min').heartRate, 78);
+  assertEqual('stress test: max HR is not the resting rate', P8('Max HR achieved: 152 bpm (92% of target)').heartRate, undefined);
+  assertEqual('stress test: resting rate read', P8('Max HR achieved: 152 bpm\nResting heart rate: 78 bpm').heartRate, 78);
+  assertEqual('stress test: peak BP is not the BP', P8('Peak BP: 178/92 mmHg').systolic, undefined);
+  assertEqual('echo: diastolic dysfunction is not BP', P8('Grade II diastolic dysfunction. RVSP 38 mmHg.').diastolic, undefined);
+  assertEqual('echo: end-diastolic pressure is not BP', P8('LV end diastolic pressure: 32 mmHg').diastolic, undefined);
+  assertEqual('echo: systolic function is not BP', P8('LV systolic function: 55%').systolic, undefined);
+  assertEqual('diastolic BP still read', P8('Diastolic BP: 84 mmHg').diastolic, 84);
+  const carotid = P8('Small calcified plaque at the left carotid bulb causing <50% stenosis.\nRight ICA: no plaque.');
+  assertEqual('carotid plaque: no coronary stenosis', carotid.stenosisSeverity, undefined);
+  assertEqual('carotid plaque: no coronary plaque type', carotid.plaqueType, undefined);
+  assertEqual('valve: aortic stenosis is not coronary', P8('Severe aortic stenosis, AVA 0.8 cm2.').stenosisSeverity, undefined);
+  assertEqual('coronary sentence kept next to a carotid one', P8('Carotids: no plaque. Proximal LAD: 70-99% stenosis.').stenosisSeverity, '>70%');
+  assertEqual('LAD territory scar is not LAD plaque', P8('Late gadolinium enhancement (>50% transmural) in the LAD territory.').plaqueLocation, undefined);
+  assertEqual('normal angiogram: no stenosis', P8('IMPRESSION: No significant coronary artery disease.').stenosisSeverity, 'none');
+  assertEqual('normal epicardial coronaries', P8('LM, LAD, LCx and RCA: normal epicardial coronaries.').stenosisSeverity, 'none');
+  const prior = [
+    ['IMPRESSION: Old anterior wall myocardial infarction.', true],
+    ['LGE in the LAD territory, consistent with prior myocardial infarction.', true],
+    ['Known case of CAD, s/p PCI to LAD (2019).', true],
+    ['Patent stent in the proximal LAD.', true],
+    ['Status post CABG.', true],
+    ['No evidence of prior myocardial infarction.', undefined],
+    ['Triple vessel disease. Advised CABG.', undefined],
+    ['No late gadolinium enhancement.', undefined],
+  ];
+  for (const [text, want] of prior) assertEqual(`Known heart disease for ${JSON.stringify(text)}`, P8(text).priorCVD, want);
+  const unmapped = parseClinicalText('LVEF 40%. Hypokinesia of the anterior wall. TMT positive: 2 mm ST depression.').unmappedFields;
+  const notValve = parseClinicalText('Patient Name : Mr. Gopal Krishnan\nCoronary Calcium Scoring (non-contrast CT): 285').unmappedFields;
+  assertEqual('"Mr." is not a valve finding, calcium scoring is not serum calcium', notValve.includes('Heart Valve Findings') || notValve.includes('Serum Calcium'), false);
+  assertEqual('valve finding listed', parseClinicalText('Moderate aortic stenosis. Mild MR.').unmappedFields.includes('Heart Valve Findings'), true);
+  assertEqual('heart findings listed as not used', ['Ejection Fraction (LVEF)', 'Wall Motion', 'Stress Test (TMT) Result', 'ECG ST / T / Q-wave Changes'].every((n) => unmapped.includes(n)), true);
+
   console.log(`\n===========================================`);
   console.log(`TOTAL PASSED: ${passed}`);
   console.log(`TOTAL FAILED: ${failed}`);

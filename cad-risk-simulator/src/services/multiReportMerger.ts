@@ -43,6 +43,7 @@ export const FIELD_LABELS: Record<keyof ReportFields, { label: string; defaultUn
   patientId: { label: 'Patient ID / MRN' },
   age: { label: 'Age', defaultUnit: 'years' },
   sex: { label: 'Biological Sex' },
+  priorCVD: { label: 'Known Heart Disease' },
 };
 
 export interface ProcessedReportInput {
@@ -158,7 +159,7 @@ export function detectReportConflicts(reports: ProcessedReportInput[]): Paramete
           sourceFile: report.fileName,
           sourceDate: report.reportDate || report.result.reportDate,
           sourceFacility: report.facilityName || report.result.facilityName,
-          value: val,
+          value: typeof val === 'boolean' ? (val ? 'yes' : 'no') : val,
           unit: detail?.unit || FIELD_LABELS[key]?.defaultUnit,
           sourcePage: detail?.sourcePage,
         });
@@ -287,7 +288,7 @@ export function mergeExtractedReports(
           allParameterDetails.push({
             parameter: detail?.parameter || FIELD_LABELS[key]?.label || String(key),
             fieldKey: key,
-            value: val,
+            value: typeof val === 'boolean' ? (val ? 'yes' : 'no') : val,
             unit: detail?.unit || FIELD_LABELS[key]?.defaultUnit,
             sourcePage: detail?.sourcePage,
             sourceFile: report.fileName,

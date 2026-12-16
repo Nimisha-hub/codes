@@ -180,6 +180,12 @@ export interface CadStoreSlice {
   params: { systolic: number; heartRate: number };
   labInputs: { triglycerides: number };
   uploadedReport: { extractedFields?: { age?: number; hba1c?: number; fastingGlucose?: number } } | null;
+  /**
+   * Inputs an applied report didn't contain and the user hasn't entered: the store still
+   * holds the demo patient's values for these, so they count as blank (typical value, listed
+   * as assumed; more than MAX_FILLED blanks or no age gives no model result).
+   */
+  reportUnmeasured?: readonly string[];
 }
 
 /**
@@ -188,18 +194,20 @@ export interface CadStoreSlice {
  */
 export function cadInputsFromStore(s: CadStoreSlice): CadInputs {
   const x = s.uploadedReport?.extractedFields;
+  const blank = new Set(s.reportUnmeasured ?? []);
+  const known = <T,>(key: string, v: T) => (blank.has(key) ? undefined : v);
   return cadInputsFromDashboard({
-    age: x?.age ?? AGE_FROM_RANGE[s.patientProfile.ageRange],
-    sex: s.patientProfile.sex,
-    systolic: s.params.systolic,
-    heartRate: s.params.heartRate,
+    age: x?.age ?? known('age', AGE_FROM_RANGE[s.patientProfile.ageRange]),
+    sex: known('sex', s.patientProfile.sex),
+    systolic: known('systolic', s.params.systolic),
+    heartRate: known('heartRate', s.params.heartRate),
     hypertensionHistory: s.patientProfile.hypertensionHistory,
     diabetes: s.patientProfile.diabetes,
     hba1c: x?.hba1c,
     fastingGlucose: x?.fastingGlucose,
     familyHistoryCAD: s.patientProfile.familyHistoryCAD,
     smoking: s.patientProfile.smoking,
-    triglycerides: s.labInputs.triglycerides,
+    triglycerides: known('triglycerides', s.labInputs.triglycerides),
     chestPain: s.patientProfile.chestPain,
   });
 }

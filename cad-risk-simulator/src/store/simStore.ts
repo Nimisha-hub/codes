@@ -227,7 +227,15 @@ export interface ReportFields {
   patientName?: string;
   age?: number;
   sex?: 'male' | 'female';
+  /** the report shows known heart disease: an old heart attack, or a past stent / bypass */
+  priorCVD?: boolean;
 }
+
+/** Measurements the CAD model uses that the dashboard otherwise holds demo values for. */
+export const REPORT_MEASURED_KEYS = ['age', 'sex', 'systolic', 'heartRate', 'triglycerides'] as const;
+export type ReportUnmeasuredKey = (typeof REPORT_MEASURED_KEYS)[number];
+const without = (list: ReportUnmeasuredKey[], keys: ReportUnmeasuredKey[]) =>
+  list.some((k) => keys.includes(k)) ? list.filter((k) => !keys.includes(k)) : list;
 
 function ageToRange(age: number): string {
   if (age < 30) return '<30';
@@ -308,6 +316,12 @@ export interface SimState {
   uploadedReport: UploadedReport | null;
   uploadedReports: UploadedReport[];
   reportConflicts: ParameterConflict[];
+  /**
+   * Risk-model inputs the applied report didn't contain and the user hasn't entered since.
+   * Without this the model would quietly use the demo patient's values (the store starts
+   * from a preset), so the model treats these as blank: typical value, shown as assumed.
+   */
+  reportUnmeasured: ReportUnmeasuredKey[];
 
   // ── Actions ───────────────────────────────────────────────────────────────
   runEchoNext: () => void;
@@ -330,7 +344,8 @@ export interface SimState {
     ppgTriglycerides?: number,
     diseaseSubScores?: DiseaseSubScores
   ) => void;
-  setReportFields: (fields: ReportFields) => void;
+  /** Apply a report's values; `partial` when only some fields change (a resolved conflict) */
+  setReportFields: (fields: ReportFields, partial?: boolean) => void;
   setUploadedReport: (report: UploadedReport | null) => void;
   setUploadedReports: (reports: UploadedReport[]) => void;
   setReportConflicts: (conflicts: ParameterConflict[]) => void;
@@ -503,6 +518,7 @@ const CLEARED_REPORT_STATE = {
   uploadedReport: null,
   uploadedReports: [] as UploadedReport[],
   reportConflicts: [] as ParameterConflict[],
+  reportUnmeasured: [] as ReportUnmeasuredKey[],
 };
 
 /** The report's patient ID is kept for the session; forget it with the report. */
@@ -563,6 +579,7 @@ export const useSimStore = create<SimState>((set, get) => ({
   uploadedReport: null,
   uploadedReports: [],
   reportConflicts: [],
+  reportUnmeasured: [],
 
   // EchoNext 1D ResNet-34 Deep Learning Slice
   echonextResult: runEchoNextInference(
@@ -615,6 +632,7 @@ export const useSimStore = create<SimState>((set, get) => ({
       );
       return {
         params: updatedParams,
+        reportUnmeasured: without(s.reportUnmeasured, (['systolic', 'heartRate'] as const).filter((k) => newParams[k] !== undefined)),
         diseaseSubScores: nextScores,
         activeProfile: {
           id: currentProfile?.id || 'custom-modified',
@@ -718,6 +736,10 @@ export const useSimStore = create<SimState>((set, get) => ({
       );
       return {
         patientProfile: updatedProfile,
+        reportUnmeasured: without(s.reportUnmeasured, [
+          ...(data.age !== undefined || data.ageRange !== undefined ? (['age'] as const) : []),
+          ...(data.sex !== undefined ? (['sex'] as const) : []),
+        ]),
         diseaseSubScores: nextScores,
       };
     });
@@ -897,6 +919,7 @@ export const useSimStore = create<SimState>((set, get) => ({
       return {
         labInputs: newLabInputs,
         apoBPanel: newApoBPanel,
+        reportUnmeasured: clamped.triglycerides !== undefined ? without(s.reportUnmeasured, ['triglycerides']) : s.reportUnmeasured,
         diseaseSubScores: nextScores,
         snapshot: s.snapshot
           ? {
@@ -1034,7 +1057,7 @@ export const useSimStore = create<SimState>((set, get) => ({
     });
   },
 
-  setReportFields: (fields) => {
+  setReportFields: (fields, partial = false) => {
     const s = get();
     // Update lab inputs if any lipid fields provided
     const labPatch: Partial<Omit<LabInputs, 'trigsManuallySet'>> = {};
@@ -1077,6 +1100,7 @@ export const useSimStore = create<SimState>((set, get) => ({
     const profilePatch: Partial<PatientProfileData> = {};
     if (fields.age !== undefined) profilePatch.ageRange = ageToRange(fields.age);
     if (fields.sex) profilePatch.sex = fields.sex;
+    if (fields.priorCVD) profilePatch.priorCVD = true;
     if (fields.bmi !== undefined) {
       const heightM = (s.patientProfile.height || 170) / 100;
       profilePatch.weight = Math.round(fields.bmi * heightM * heightM);
@@ -1084,6 +1108,15 @@ export const useSimStore = create<SimState>((set, get) => ({
     if (Object.keys(profilePatch).length > 0) {
       s.setPatientProfile(profilePatch);
     }
+
+    // What the report lacks stays unmeasured until the user enters it (the values in the
+    // store for those are the demo patient's). Resolving a conflict passes one field
+    // (partial), so there only that field changes.
+    set((state) => ({
+      reportUnmeasured: !partial
+        ? REPORT_MEASURED_KEYS.filter((k) => fields[k] === undefined)
+        : without(state.reportUnmeasured, REPORT_MEASURED_KEYS.filter((k) => fields[k] !== undefined)),
+    }));
 
     // The patient is known by a random anonymous ID, never the report's name or ID: a new
     // one for each submitted report (it carries identifiers), kept for manual edits.
@@ -1205,7 +1238,7 @@ export const useSimStore = create<SimState>((set, get) => ({
 
     const targetConflict = updatedConflicts.find(c => c.fieldKey === fieldKey);
     if (targetConflict && targetConflict.resolvedValue !== undefined) {
-      s.setReportFields({ [fieldKey]: targetConflict.resolvedValue as any });
+      s.setReportFields({ [fieldKey]: targetConflict.resolvedValue as any }, true);
     }
     set({ reportConflicts: updatedConflicts });
   },

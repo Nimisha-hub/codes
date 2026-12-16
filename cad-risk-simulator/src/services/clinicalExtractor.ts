@@ -56,7 +56,7 @@ export const COMMON_UNSUPPORTED_TESTS: { name: string; pattern: RegExp }[] = [
   { name: 'Serum Potassium', pattern: /\b(?:Serum\s+)?Potassium\b|\bK\+\b/i },
   { name: 'Serum Sodium', pattern: /\b(?:Serum\s+)?Sodium\b|\bNa\+\b/i },
   { name: 'Serum Chloride', pattern: /\b(?:Serum\s+)?Chloride\b|\bCl-\b/i },
-  { name: 'Serum Calcium', pattern: /\b(?:Serum\s+)?Calcium\b(?!\s+(?:Score|CAC|Agatston))/i },
+  { name: 'Serum Calcium', pattern: /(?<!Coronary\s+(?:Artery\s+)?)\b(?:Serum\s+)?Calcium\b(?!\s+(?:Scor|CAC|Agatston|\())/i },
   { name: 'Hemoglobin (CBC)', pattern: /\b(?:Total\s+)?Hemoglobin\b(?!\s*A1c|\s*A1C)/i },
   { name: 'Platelet Count', pattern: /\b(?:Platelet\s+Count|Platelets)\b/i },
   { name: 'White Blood Cell Count (WBC)', pattern: /\b(?:White\s+Blood\s+Cell|WBC(?:\s+Count)?|Leukocyte\s+Count)\b/i },
@@ -75,6 +75,15 @@ export const COMMON_UNSUPPORTED_TESTS: { name: string; pattern: RegExp }[] = [
   { name: 'Vitamin B12', pattern: /\b(?:Vitamin\s+B12|Cobalamin)\b/i },
   { name: 'Prostate-Specific Antigen (PSA)', pattern: /\bPSA\b|\bProstate[- ]Specific\s+Antigen\b/i },
   { name: 'Urine Albumin / Creatinine Ratio (UACR)', pattern: /\b(?:UACR|Microalbumin)\b/i },
+  // heart test findings that are read as text only, not used by the risk model
+  { name: 'Ejection Fraction (LVEF)', pattern: /\b(?:LV)?EF\b|\bEjection\s+Fraction\b/i },
+  { name: 'Wall Motion', pattern: /\bwall\s+motion\b|\bRWMA\b|\b(?:hypo|a|dys)kinesi/i },
+  { name: 'Scar / Late Gadolinium Enhancement', pattern: /\blate\s+gadolinium\b|\bLGE\b/i },
+  { name: 'Stress Perfusion', pattern: /\bperfusion\b/i },
+  { name: 'Stress Test (TMT) Result', pattern: /\b(?:TMT|treadmill|stress\s+test|Bruce\s+protocol)\b/i },
+  { name: 'ECG ST / T / Q-wave Changes', pattern: /\bST\s+(?:depression|elevation|segment|changes?)\b|\bT[-\s]?wave\s+inversion|\bT\s+inversion|\bQ\s+waves?\b/i },
+  { name: 'Carotid Artery Findings', pattern: /\bcarotid\b|\bCIMT\b/i },
+  { name: 'Heart Valve Findings', pattern: /\b(?:[Aa]ortic|[Mm]itral|[Tt]ricuspid|[Pp]ulmonary|AORTIC|MITRAL)\s+(?:[Vv]alve|[Ss]tenosis|[Rr]egurgitation|VALVE)\b|\b(?:[Mm]ild|[Mm]oderate|[Ss]evere|[Tt]race)\s+(?:MR|AR|TR)\b/ },
 ];
 
 /**
@@ -418,6 +427,8 @@ export function parseClinicalText(rawText: string, pageNumber?: number): Extract
   const lines = text.split('\n');
   for (const line of lines) {
     if (!/(?:Blood\s+Pressure|\bB\.?P\.?\b|\bNIBP\b)/i.test(line)) continue;
+    // a stress test's peak / max BP is not the resting blood pressure
+    if (/(?:Peak|Max(?:imum|\.)?|Exercise|Recovery)\s+(?:Blood\s+Pressure|\bB\.?P\b)/i.test(line) && !/Rest(?:ing)?\s+(?:Blood\s+Pressure|\bB\.?P\b)/i.test(line)) continue;
     const cleanedLine = cleanLineForPatientResult(line);
     const bpLineMatch = cleanedLine.match(/(?:Blood\s+Pressure|\bB\.?P\.?\b|\bNIBP\b)[^\d/]{0,40}?(\d{2,3})\s*[/\\-]\s*(\d{2,3})/i);
     if (bpLineMatch) {
@@ -446,7 +457,7 @@ export function parseClinicalText(rawText: string, pageNumber?: number): Extract
   }
 
   if (!bpFound) {
-    const sys = extractNumericMetric(text, /(?:Systolic(?:\s+Blood)?(?:\s+Pressure)?|Systolic\s+BP|\bSBP\b)/i, 60, 260);
+    const sys = extractNumericMetric(text, /(?:(?<!end[\s-]?)Systolic(?!\s+(?:dys|func|murmur|anterior|vol|dimen|diam))(?:\s+Blood)?(?:\s+Pressure)?|\bSBP\b)/i, 60, 260);
     if (sys !== undefined) {
       fields.systolic = Math.round(sys.value);
       count++;
@@ -460,7 +471,7 @@ export function parseClinicalText(rawText: string, pageNumber?: number): Extract
         rawSnippet: sys.rawSnippet,
       });
     }
-    const dia = extractNumericMetric(text, /(?:Diastolic(?:\s+Blood)?(?:\s+Pressure)?|Diastolic\s+BP|\bDBP\b)/i, 30, 160);
+    const dia = extractNumericMetric(text, /(?:(?<!end[\s-]?)Diastolic(?!\s+(?:dys|func|fill|relax|murmur|vol|dimen|diam|pressure\s+gradient))(?:\s+Blood)?(?:\s+Pressure)?|\bDBP\b)/i, 30, 160);
     if (dia !== undefined) {
       fields.diastolic = Math.round(dia.value);
       count++;
@@ -477,7 +488,15 @@ export function parseClinicalText(rawText: string, pageNumber?: number): Extract
   }
 
   // 3. Heart Rate (bpm)
-  const hr = extractNumericMetric(text, /(?:Heart\s+Rate|Resting\s+(?:Heart\s+Rate|HR)|Pulse\s+Rate|Pulse|\bHR\b|\bP\.?R\.?\b)/i, 30, 220);
+  // "PR" is the pulse rate on many Indian reports, but on an ECG it is the PR interval
+  // (in ms), so a value in ms is never a heart rate. An ECG's "Rate:" / "Ventricular rate"
+  // counts; a stress test's max / peak / target heart rate is not the resting rate.
+  const NOT_RESTING = String.raw`(?<!(?:Max(?:imum|\.)?|Peak|Target|Predicted|Achieved)\s+)`;
+  const hrEntity = new RegExp(
+    String.raw`(?:${NOT_RESTING}Heart\s+Rate|Resting\s+(?:Heart\s+Rate|HR)|(?:Ventricular|Atrial)\s+Rate|^\s*Rate\b|Pulse\s+Rate|Pulse|${NOT_RESTING}\bHR\b|\bP\.?R\.?\b(?!\s*interval))`,
+    'i'
+  );
+  const hr = extractNumericMetric(text, hrEntity, 30, 220, (v, unit) => (unit && /^m?sec|^ms/i.test(unit) ? NaN : v));
   if (hr !== undefined) {
     fields.heartRate = Math.round(hr.value);
     count++;
@@ -862,8 +881,17 @@ export function parseClinicalText(rawText: string, pageNumber?: number): Extract
     });
   }
 
+  // Plaque and stenosis below are about the coronary arteries only. A carotid / leg /
+  // kidney artery or a heart valve can also have "plaque" or "stenosis" (carotid Doppler,
+  // echo: "aortic stenosis"), so sentences about those are left out of coronaryText.
+  const NON_CORONARY = /\b(?:carotid|ICA|CCA|ECA|bulb|vertebral|subclavian|femoral|popliteal|tibial|iliac|renal|mesenteric|valv\w*|aortic\s+(?:stenosis|regurg|sclerosis|root)|mitral|tricuspid|pulmon\w*|LVOT)\b/i;
+  const coronaryText = text
+    .split(/\n|(?<=[.;])\s+/)
+    .filter((sentence) => !NON_CORONARY.test(sentence))
+    .join('\n');
+
   // 19. Coronary Plaque Type
-  const plaqueMatch = text.match(
+  const plaqueMatch = coronaryText.match(
     /(?:Coronary\s+Plaque(?:\s+Morphology)?|Plaque\s+Type|Plaque\s+Morphology)[\s.:|-]*(Mixed|Non[- ]?calcified|Calcified|Soft|Fibrous|None)/i
   );
   if (plaqueMatch) {
@@ -883,7 +911,7 @@ export function parseClinicalText(rawText: string, pageNumber?: number): Extract
       status: 'accepted',
       rawSnippet: plaqueMatch[0],
     });
-  } else if (/mixed\s+plaque/i.test(text)) {
+  } else if (/mixed\s+plaque/i.test(coronaryText)) {
     fields.plaqueType = 'mixed';
     count++;
     parameterDetails.push({
@@ -894,7 +922,7 @@ export function parseClinicalText(rawText: string, pageNumber?: number): Extract
       sourcePage: pageNumber,
       status: 'accepted',
     });
-  } else if (/non[- ]?calcified\s+plaque/i.test(text)) {
+  } else if (/non[- ]?calcified\s+plaque/i.test(coronaryText)) {
     fields.plaqueType = 'non-calcified';
     count++;
     parameterDetails.push({
@@ -905,7 +933,7 @@ export function parseClinicalText(rawText: string, pageNumber?: number): Extract
       sourcePage: pageNumber,
       status: 'accepted',
     });
-  } else if (/calcified\s+plaque/i.test(text)) {
+  } else if (/calcified\s+plaque/i.test(coronaryText)) {
     fields.plaqueType = 'calcified';
     count++;
     parameterDetails.push({
@@ -928,7 +956,7 @@ export function parseClinicalText(rawText: string, pageNumber?: number): Extract
     ['LCX', /\b(?:LCX|Left\s+Circumflex|Circumflex)\b/i],
     ['LM', /\b(?:LM|Left\s+Main)\b/i],
   ];
-  const locMatch = text.match(
+  const locMatch = coronaryText.match(
     /(?:Plaque\s+Location|Affected\s+Vessels?|Vessel\s+Location)[\s.:|-]*([A-Za-z0-9,\s\+\/-]+)/i
   );
   const detectedLocs = new Set<string>();
@@ -937,8 +965,10 @@ export function parseClinicalText(rawText: string, pageNumber?: number): Extract
   if (locMatch) {
     for (const [name, re] of VESSELS) if (re.test(locMatch[1])) detectedLocs.add(name);
   } else {
-    for (const sentence of text.split(/[\n.;]+/)) {
-      if (!DISEASE.test(sentence) || NORMAL.test(sentence)) continue;
+    // "LAD territory" is the heart muscle the LAD feeds (a scar or wall-motion finding),
+    // not plaque in the LAD
+    for (const sentence of coronaryText.split(/[\n.;]+/)) {
+      if (!DISEASE.test(sentence) || NORMAL.test(sentence) || /territor/i.test(sentence)) continue;
       for (const [name, re] of VESSELS) if (re.test(sentence)) detectedLocs.add(name);
     }
   }
@@ -977,7 +1007,7 @@ export function parseClinicalText(rawText: string, pageNumber?: number): Extract
 
   let stenosis: StenosisSeverity | null = null;
   let stenosisSnippet = '';
-  const explicit = text.match(/(?:Maximal\s+Stenosis\s+Severity|Stenosis\s+Severity)[\s.:|-]*([^\n]{1,40})/i);
+  const explicit = coronaryText.match(/(?:Maximal\s+Stenosis\s+Severity|Stenosis\s+Severity)[\s.:|-]*([^\n]{1,40})/i);
   if (explicit) {
     stenosis = gradeFromText(explicit[1]);
     stenosisSnippet = explicit[0];
@@ -991,20 +1021,25 @@ export function parseClinicalText(rawText: string, pageNumber?: number): Extract
     };
     // percentages within ~40 characters of a stenosis word, on either side
     const near = /([<>]?\s*\d{1,3}\s*(?:[-–]|to)?\s*\d{0,3}\s*%)[^\n%]{0,40}?(?:stenos|narrow|occlu)|(?:stenos\w*|narrow\w*|occlu\w*)[^\n%]{0,40}?([<>]?\s*\d{1,3}\s*(?:[-–]|to)?\s*\d{0,3}\s*%)/gi;
-    for (const m of text.matchAll(near)) consider(gradeFromText((m[1] ?? m[2]).replace(/to/i, '-')), m[0]);
+    for (const m of coronaryText.matchAll(near)) consider(gradeFromText((m[1] ?? m[2]).replace(/to/i, '-')), m[0]);
     // words next to the stenosis word ("severe stenosis", "moderately narrowed", "occluded")
     const worded = /(minimal|mild|moderate|severe|critical)(?:ly)?\s+(?:\w+\s+){0,2}?(?:stenos|narrow)\w*|(?:total(?:ly)?\s+)?occlu(?:ded|sion)/gi;
-    for (const m of text.matchAll(worded)) {
-      if (/\b(?:no|without)\s+(?:\w+\s+)?$/i.test(text.slice(Math.max(0, (m.index ?? 0) - 25), m.index))) continue;
+    for (const m of coronaryText.matchAll(worded)) {
+      if (/\b(?:no|without)\s+(?:\w+\s+)?$/i.test(coronaryText.slice(Math.max(0, (m.index ?? 0) - 25), m.index))) continue;
       consider(gradeFromText(m[0]), m[0]);
     }
     // CAD-RADS score
-    const cadRads = text.match(/CAD[-\s]?RADS\s*(\d)/i);
+    const cadRads = coronaryText.match(/CAD[-\s]?RADS\s*(\d)/i);
     if (cadRads) {
       const n = parseInt(cadRads[1], 10);
       consider(n >= 4 ? '>70%' : n === 3 ? '50-70%' : n >= 1 ? '<50%' : 'none', cadRads[0]);
     }
-    if (!stenosis && /\b(?:no|without)\s+(?:significant\s+|obstructive\s+)?(?:coronary\s+)?stenos/i.test(text)) {
+    // "no significant stenosis", "no significant coronary artery disease" (a normal
+    // angiogram), "normal coronary arteries", "normal epicardial coronaries"
+    if (
+      !stenosis &&
+      /\b(?:no|without)\s+(?:significant\s+|obstructive\s+)?(?:coronary\s+)?(?:stenos|artery\s+disease|CAD\b)|\bnormal\s+(?:epicardial\s+)?coronar(?:y|ies)/i.test(coronaryText)
+    ) {
       stenosis = 'none';
       stenosisSnippet = 'no significant stenosis';
     }
@@ -1021,6 +1056,34 @@ export function parseClinicalText(rawText: string, pageNumber?: number): Extract
       status: 'accepted',
       rawSnippet: stenosisSnippet,
     });
+  }
+
+  // 21b. Known heart disease: an old heart attack (ECG, MRI scar, echo) or a past stent /
+  // bypass. Sets "known heart disease" in the profile, which keeps the heart animation at
+  // least at moderate narrowing. A sentence that negates it ("no evidence of prior MI") or
+  // only advises it ("advised CABG") doesn't count.
+  const PRIOR_CVD = [
+    /\b(?:old|prior|previous|past|healed|remote)\s+(?:\w+\s+){0,3}?(?:myocardial\s+infarct\w*|MI\b|infarct\w*)/i,
+    /\bconsistent\s+with\s+(?:an?\s+)?(?:old\s+|prior\s+|previous\s+)?(?:myocardial\s+)?infarct/i,
+    /\b(?:post|s\/p|status\s+post|h\/o|history\s+of|known\s+case\s+of)\s+(?:\w+\s+){0,2}?(?:PCI|PTCA|stent\w*|CABG|bypass|angioplasty|myocardial\s+infarction|MI\b)/i,
+    /\b(?:in[-\s]?stent|patent\s+stent|stent\s+in\s+(?:the\s+)?(?:proximal\s+|mid\s+|distal\s+)?(?:LAD|LCX|RCA|OM|LM)|patent\s+(?:LIMA|SVG|graft))/i,
+  ];
+  const NEGATED = /\b(?:no|without|nil|negative\s+for|rule[sd]?\s+out|r\/o)\b/i;
+  for (const sentence of text.split(/\n|(?<=[.;])\s+/)) {
+    const hit = PRIOR_CVD.map((re) => sentence.match(re)).find(Boolean);
+    if (!hit || NEGATED.test(sentence.slice(0, hit.index))) continue;
+    fields.priorCVD = true;
+    count++;
+    parameterDetails.push({
+      parameter: 'Known heart disease',
+      fieldKey: 'priorCVD',
+      value: 'yes',
+      unit: '',
+      sourcePage: pageNumber,
+      status: 'accepted',
+      rawSnippet: hit[0],
+    });
+    break;
   }
 
   // 22. Summary Impression / Clinical Note
