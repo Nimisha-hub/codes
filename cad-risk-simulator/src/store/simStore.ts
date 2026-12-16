@@ -28,6 +28,13 @@ import {
 import { DiseaseSubScores, computeDiseaseSubScores } from '../riskEngine/diseaseSubScores';
 import { apoRatioFromState, resolveApoBApoA1Ratio } from '../features/apoRatio';
 import {
+  currentAnonymousPatientId,
+  deidentifyConflicts,
+  deidentifyReport,
+  newAnonymousPatientId,
+  setAnonymousPatientId,
+} from '../features/deidentify';
+import {
   PatientProfileData,
   DEFAULT_PATIENT_PROFILE_DATA,
 } from '../components/Dashboard/PatientProfilePanel';
@@ -329,6 +336,8 @@ export interface SimState {
   setReportConflicts: (conflicts: ParameterConflict[]) => void;
   resolveReportConflict: (fieldKey: keyof ReportFields, selectedIndex: number) => void;
   clearReport: () => void;
+  /** Withdrawal of consent: clear the report, its values and the recorded risk history */
+  deleteReportData: () => void;
 }
 
 // Physiologically plausible random values within a specific category or across all
@@ -1064,9 +1073,8 @@ export const useSimStore = create<SimState>((set, get) => ({
       }
     }
 
-    // Update patient profile demographics
+    // Update patient profile demographics (never the name: identifiers are removed on submit)
     const profilePatch: Partial<PatientProfileData> = {};
-    if (fields.patientName) profilePatch.name = fields.patientName;
     if (fields.age !== undefined) profilePatch.ageRange = ageToRange(fields.age);
     if (fields.sex) profilePatch.sex = fields.sex;
     if (fields.bmi !== undefined) {
@@ -1077,17 +1085,10 @@ export const useSimStore = create<SimState>((set, get) => ({
       s.setPatientProfile(profilePatch);
     }
 
-    // Store patient identifier if available
-    const ptId = fields.patientId || fields.patientName;
-    const sessionStore = typeof sessionStorage !== 'undefined'
-      ? sessionStorage
-      : (typeof window !== 'undefined' && window.sessionStorage ? window.sessionStorage : null);
-    if (ptId && sessionStore) {
-      try {
-        sessionStore.setItem('arohan_patient_id', ptId);
-      } catch {
-        // ignore
-      }
+    // The patient is known by a random anonymous ID, never the report's name or ID: a new
+    // one for each submitted report (it carries identifiers), kept for manual edits.
+    if (fields.patientName || fields.patientId || !currentAnonymousPatientId()) {
+      setAnonymousPatientId(newAnonymousPatientId());
     }
 
     // Synchronize validated diseaseSubScores from final updated store state
@@ -1146,16 +1147,47 @@ export const useSimStore = create<SimState>((set, get) => ({
     }));
   },
 
+  // A submitted (applied) report keeps no personal identifiers (features/deidentify)
   setUploadedReport: (report) => {
+    if (report?.status === 'applied') {
+      const anonymousId = currentAnonymousPatientId() ?? newAnonymousPatientId();
+      setAnonymousPatientId(anonymousId);
+      set({ uploadedReport: deidentifyReport(report, anonymousId) });
+      return;
+    }
     set({ uploadedReport: report });
   },
 
-  setUploadedReports: (reports) => {
-    set({ uploadedReports: reports });
+  deleteReportData: () => {
+    get().clearReport();
+    try {
+      if (typeof window !== 'undefined') {
+        const store = window.sessionStorage;
+        store.removeItem(STORAGE_KEY_RISK_TREND);
+        // the full report's trend charts (patientReportAdapter) keep their own copies
+        for (let i = store.length - 1; i >= 0; i--) {
+          const key = store.key(i);
+          if (key?.startsWith('arohan_trend_history_')) store.removeItem(key);
+        }
+      }
+    } catch {
+      // storage unavailable
+    }
+    set({ riskTrend: [] });
   },
 
+  setUploadedReports: (reports) => {
+    const anonymousId = currentAnonymousPatientId();
+    set({
+      uploadedReports: reports.map((r) =>
+        r.status === 'applied' ? deidentifyReport(r, anonymousId ?? newAnonymousPatientId()) : r
+      ),
+    });
+  },
+
+  // stored only after a report is submitted, so file names are removed (features/deidentify)
   setReportConflicts: (conflicts) => {
-    set({ reportConflicts: conflicts });
+    set({ reportConflicts: deidentifyConflicts(conflicts) });
   },
 
   resolveReportConflict: (fieldKey, selectedIndex) => {

@@ -148,6 +148,50 @@ check(
   `report ${st.uploadedReport ? 'kept' : 'cleared'}, hsCRP ${st.hsCRP}, hba1c ${st.hba1c}, stenosis ${st.stenosisSeverity}, plaque ${st.plaqueType}`,
 );
 
+console.log('\nPersonal identifiers removed on submit');
+{
+  const mem = new Map<string, string>();
+  // a minimal browser session storage for the store; removed again below, because a
+  // `window` makes the OCR library take its browser path in the image tests that follow
+  const hadWindow = 'window' in globalThis;
+  const hadSession = 'sessionStorage' in globalThis;
+  (globalThis as any).window ??= globalThis;
+  (globalThis as any).sessionStorage ??= {
+    getItem: (k: string) => mem.get(k) ?? null,
+    setItem: (k: string, v: string) => void mem.set(k, String(v)),
+    removeItem: (k: string) => void mem.delete(k),
+    get length() { return mem.size; },
+    key: (i: number) => [...mem.keys()][i] ?? null,
+  };
+  mem.set('arohan_trend_history_clinical-report_36', '[]');
+  (globalThis as any).window.sessionStorage ??= (globalThis as any).sessionStorage;
+  const s0 = useSimStore.getState();
+  // what the upload box does on Apply
+  s0.setReportFields(pdf.fields);
+  s0.setUploadedReport({
+    fileName: 'Meera_Nair_SYN-2026-0458_lipid.pdf', timestamp: 'now', fileUrl: 'blob:x', fileType: 'pdf', status: 'applied',
+    extractedFields: pdf.fields, parameterDetails: pdf.parameterDetails, patientName: pdf.patientName ?? pdf.fields.patientName,
+    patientId: pdf.patientId ?? pdf.fields.patientId, summaryNote: '[Meera_Nair_SYN-2026-0458_lipid.pdf] note',
+  } as any);
+  s0.setUploadedReports([{ ...useSimStore.getState().uploadedReport!, fileName: 'Meera_Nair_SYN-2026-0458_lipid.pdf', patientName: 'Meera Nair', patientId: 'SYN-2026-0458' }]);
+  s0.setReportConflicts([{ parameter: 'Total Cholesterol', fieldKey: 'totalCholesterol', sources: [{ sourceFile: 'Meera_Nair_SYN-2026-0458_lipid.pdf', value: 236 }] }]);
+  const st = useSimStore.getState();
+  const dump = JSON.stringify(st, (k, v) => (typeof v === 'function' ? undefined : v)) + JSON.stringify([...mem.entries()]);
+  for (const ident of ['Meera', 'Nair', 'SYN-2026-0458', 'Meera_Nair']) {
+    check(!dump.includes(ident), `"${ident}" is nowhere in the app state or session storage`, 'found');
+  }
+  check(/^ANON-[A-Z0-9]{6}$/.test(st.uploadedReport?.patientId ?? ''), 'patient shown by an anonymous ID', String(st.uploadedReport?.patientId));
+  check(st.uploadedReport?.fileUrl === '', 'link to the original file released', String(st.uploadedReport?.fileUrl));
+  check(st.labInputs.totalCholesterol === 236 && st.hsCRP === 3.8 && st.apoA1 === 134, 'clinical values kept', '');
+  st.deleteReportData();
+  const after = useSimStore.getState();
+  check(after.uploadedReport === null && after.riskTrend.length === 0 && after.hsCRP === 0 && !mem.has('arohan_patient_id') &&
+    ![...mem.keys()].some((k) => k.startsWith('arohan_trend_history_')),
+    'withdrawing consent deletes the report, its values, the anonymous ID and the risk history', '');
+  if (!hadWindow) delete (globalThis as any).window;
+  if (!hadSession) delete (globalThis as any).sessionStorage;
+}
+
 if (process.argv.includes('--ocr')) {
   const png = readFileSync(path.join(dir, 'full_test_report_scanned.png'));
   const file = new File([png], 'full_test_report_scanned.png', { type: 'image/png' });
