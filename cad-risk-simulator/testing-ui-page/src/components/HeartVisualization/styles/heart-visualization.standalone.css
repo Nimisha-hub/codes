@@ -1,0 +1,324 @@
+.overview-page .heart-visualization {
+  --hv-card: var(--surface);
+  --hv-card-2: var(--surface-2);
+  --hv-line: var(--line);
+  --hv-ink: var(--t1);
+  --hv-muted: var(--t2);
+  --hv-accent: var(--brand-accent);
+  --ecg-bg: var(--surface-2);
+  --ecg-grid: color-mix(in srgb, var(--line) 72%, transparent);
+  --ecg-grid-major: color-mix(in srgb, var(--brand-accent) 24%, var(--surface-2));
+  --ecg-label: var(--t2);
+  color: var(--t1);
+  font-family: var(--font-ui);
+}
+
+.overview-page .heart-visualization .shell {
+  width: 100%;
+  max-width: 1480px;
+  margin: 0 auto;
+  padding: 18px clamp(16px, 2.4vw, 34px) 36px;
+}
+
+.overview-page .heart-visualization .hv-hero {
+  grid-template-columns: minmax(0, 1.35fr) minmax(230px, 1fr);
+  gap: 12px;
+}
+
+.overview-page .heart-visualization .hv-strip,
+.overview-page .heart-visualization .card {
+  border-color: var(--line);
+  border-radius: 12px;
+}
+
+.overview-page .heart-visualization .hv-3d.stage {
+  height: clamp(410px, 55vh, 520px);
+  background: radial-gradient(
+    ellipse at 50% 42%,
+    color-mix(in srgb, var(--surface-3) 84%, var(--brand-accent)) 0%,
+    var(--surface) 58%,
+    var(--bg) 100%
+  );
+}
+
+.overview-page .heart-visualization .hv-3d.stage::after {
+  box-shadow: inset 0 0 110px var(--page-glow);
+}
+
+.overview-page .heart-visualization .hv-views {
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  border-color: var(--line);
+}
+
+.overview-page .heart-visualization .hv-pill {
+  color: var(--t2);
+}
+
+.overview-page .heart-visualization .hv-pill:hover {
+  background: var(--surface-2);
+  color: var(--t1);
+}
+
+.overview-page .heart-visualization .hv-pill[aria-pressed='true'] {
+  background: var(--brand-accent);
+  color: #FFFFFF;
+}
+
+.overview-page .heart-visualization .hv-badge {
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  color: var(--t1);
+}
+
+.overview-page .heart-visualization .hv-hintchip {
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  color: var(--t2);
+}
+
+.overview-page .heart-visualization .hv-callout,
+.overview-page .heart-visualization .hv-tile,
+.overview-page .heart-visualization .metric {
+  background: var(--surface-2);
+  border-color: var(--line);
+}
+
+.overview-page .heart-visualization .hv-callout,
+.overview-page .heart-visualization .hv-checks label,
+.overview-page .heart-visualization .hv-legend span,
+.overview-page .heart-visualization .hv-foot summary {
+  color: var(--t2);
+}
+
+.overview-page .heart-visualization .hv-donut svg circle:first-child {
+  stroke: var(--surface-3) !important;
+}
+
+.overview-page .heart-visualization .loading {
+  background: radial-gradient(ellipse at 50% 40%, var(--surface-2), var(--bg));
+  color: var(--t1);
+}
+
+.overview-page .heart-visualization .loading-ring {
+  border-color: var(--surface-3);
+  border-top-color: var(--brand-accent);
+}
+
+.overview-page .heart-visualization .loading-bar {
+  background: var(--surface-3);
+}
+
+.overview-page .heart-visualization .loading-bar i {
+  background: var(--brand-accent);
+}
+
+.overview-page .heart-visualization .loading small {
+  color: var(--t2);
+}
+
+.overview-page .heart-visualization .hv-btn {
+  background: var(--brand-accent);
+}
+
+.overview-page .heart-visualization .hv-strip {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+@media (max-width: 840px) {
+  .overview-page .heart-visualization .hv-hero {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .overview-page .heart-visualization .hv-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .overview-page .heart-visualization .shell {
+    padding-right: 12px;
+    padding-left: 12px;
+  }
+
+  .overview-page .heart-visualization .hv-3d.stage {
+    height: min(460px, 62vh);
+    min-height: 340px;
+  }
+
+  .overview-page .heart-visualization .hv-views {
+    flex-wrap: wrap;
+  }
+}
+
+.overview-page .heart-visualization .hv-heroCard {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.overview-page .heart-visualization .hv-3d.stage {
+  height: clamp(330px, 42vh, 430px);
+}
+
+.overview-page .heart-visualization .hv-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+}
+
+.overview-page .heart-visualization .hv-panel .hv-sec {
+  margin: 0;
+  padding: 13px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--surface-2);
+}
+
+.overview-page .heart-visualization .hv-panel .hv-sec h3 {
+  margin-bottom: 9px;
+  color: var(--t1);
+  font-size: 13px;
+}
+
+.overview-page .heart-visualization .hv-stages {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.overview-page .heart-visualization .hv-stage {
+  min-width: 0;
+  padding: 8px 4px;
+  border-color: var(--line);
+  background: var(--surface);
+}
+
+.overview-page .heart-visualization .hv-stage .t {
+  font-size: 0.68rem;
+}
+
+.overview-page .heart-visualization .hv-callout {
+  margin-top: 10px;
+  border-color: var(--line);
+  background: var(--surface);
+  color: var(--t2);
+}
+
+.overview-page .heart-visualization .hv-pill.solo {
+  border-color: var(--line);
+  background: var(--surface);
+}
+
+.overview-page .heart-visualization .hv-pill.solo:hover {
+  background: var(--surface-3);
+}
+
+.overview-page .heart-visualization .hv-ecgwrap {
+  border: 1px solid var(--line);
+}
+
+.overview-page .heart-visualization .hv-ecgwrap .ecg-canvas {
+  height: 92px;
+}
+
+.overview-page .heart-visualization .hv-whatif {
+  margin-top: 12px;
+  padding: 10px 11px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface);
+}
+
+.overview-page .heart-visualization .hv-whatif summary {
+  color: var(--t1);
+  cursor: pointer;
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.overview-page .heart-visualization .hv-whatif[open] summary {
+  margin-bottom: 7px;
+}
+
+.overview-page .heart-visualization .hv-whatif .hv-note {
+  margin: 0;
+}
+
+.overview-page .heart-visualization .hv-whatif .hv-checks {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+  margin-top: 9px;
+}
+
+.overview-page .heart-visualization .hv-whatif .hv-checks label {
+  color: var(--t2);
+  font-size: 0.75rem;
+}
+
+.overview-page .heart-visualization .hv-tiles {
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+  gap: 6px;
+}
+
+.overview-page .heart-visualization .hv-tile {
+  padding: 8px 9px;
+  border-radius: 10px;
+}
+
+.overview-page .heart-visualization .hv-tile .l {
+  font-size: 0.68rem;
+  line-height: 1.35;
+}
+
+.overview-page .heart-visualization .hv-tile .v {
+  margin-top: 3px;
+  font-size: 0.9rem;
+}
+
+.overview-page .heart-visualization .hv-st {
+  padding: 2px 6px;
+  font-size: 0.58rem;
+}
+
+.overview-page .heart-visualization .hv-foot {
+  margin: 12px 0 0;
+  padding: 11px 13px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--surface);
+}
+
+@media (max-width: 840px) {
+  .overview-page .heart-visualization .hv-stages {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .overview-page .heart-visualization .hv-3d.stage {
+    height: min(390px, 55vh);
+    min-height: 300px;
+  }
+
+  .overview-page .heart-visualization .hv-panel {
+    padding: 9px;
+  }
+
+  .overview-page .heart-visualization .hv-panel .hv-sec {
+    padding: 11px;
+  }
+
+  .overview-page .heart-visualization .hv-stages {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .overview-page .heart-visualization .hv-tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 380px) {
+  .overview-page .heart-visualization .hv-tiles {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
