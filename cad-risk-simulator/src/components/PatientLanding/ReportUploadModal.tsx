@@ -1,22 +1,20 @@
-import React, { useState, useRef, useMemo, useCallback } from 'react';
+import { useState, useRef, useMemo, useCallback } from 'react';
 import {
   Dialog,
   DialogContent,
 } from '@/components/ui/dialog';
 import { Badge } from '@/components/ui/badge';
 import { Progress } from '@/components/ui/progress';
-import { useSimStore, UploadedReport } from '@/store/simStore';
+import { useSimStore } from '@/store/simStore';
+import type { UploadedReport } from '@/store/simStore';
 import { parseReportFile } from '@/services/reportParser';
 import {
   mergeExtractedReports,
-  FIELD_LABELS,
   type ProcessedReportInput,
 } from '@/services/multiReportMerger';
 import {
   UploadCloud,
   FileText,
-  CheckCircle2,
-  AlertCircle,
   AlertTriangle,
   X,
   RefreshCw,
@@ -26,6 +24,7 @@ import {
 interface ReportUploadModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  onReportApplied: () => void;
 }
 
 interface QueuedFileItem {
@@ -43,7 +42,7 @@ interface QueuedFileItem {
   result?: any;
 }
 
-export function ReportUploadModal({ open, onOpenChange }: ReportUploadModalProps) {
+export function ReportUploadModal({ open, onOpenChange, onReportApplied }: ReportUploadModalProps) {
   const [items, setItems] = useState<QueuedFileItem[]>([]);
   const [isDragOver, setIsDragOver] = useState(false);
   const [duplicateNotice, setDuplicateNotice] = useState<string | null>(null);
@@ -373,6 +372,8 @@ export function ReportUploadModal({ open, onOpenChange }: ReportUploadModalProps
     setUploadedReports(individualReports);
     setReportConflicts(mergedData.conflicts);
 
+    onReportApplied();
+
     // 4. Close modal
     handleClose();
   };
@@ -393,9 +394,7 @@ export function ReportUploadModal({ open, onOpenChange }: ReportUploadModalProps
   };
 
   const pendingCount = items.filter((i) => i.status === 'pending').length;
-  const processingCount = items.filter((i) => i.status === 'processing').length;
   const successCount = items.filter((i) => i.status === 'success').length;
-  const errorCount = items.filter((i) => i.status === 'error').length;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -407,7 +406,7 @@ export function ReportUploadModal({ open, onOpenChange }: ReportUploadModalProps
               Upload Clinical Reports
             </h3>
             <p className="report-modal-desc">
-              Upload one or more laboratory reports, vitals sheets, or cardiac imaging reports from different sources to automatically update the cardiovascular simulation.
+              Add a lab, vitals, or imaging report to update your assessment.
             </p>
           </div>
           <button
@@ -500,7 +499,7 @@ export function ReportUploadModal({ open, onOpenChange }: ReportUploadModalProps
 
               {/* Add more button row */}
               <div className="report-modal-add-row">
-                <span style={{ fontSize: 12, fontWeight: 600, color: '#334155' }}>
+                <span className="report-modal-selected-count">
                   {items.length} {items.length === 1 ? 'Report' : 'Reports'} Selected
                   {successCount > 0 ? ` (${successCount} analyzed)` : ''}
                 </span>
@@ -552,7 +551,7 @@ export function ReportUploadModal({ open, onOpenChange }: ReportUploadModalProps
                               className="h-1.5 bg-slate-200"
                               indicatorClassName="bg-blue-600"
                             />
-                            <span style={{ fontSize: 10, color: '#64748B' }}>
+                            <span className="report-modal-progress-text">
                               {item.statusText || `${item.progress}% complete`}
                             </span>
                           </div>
@@ -560,14 +559,14 @@ export function ReportUploadModal({ open, onOpenChange }: ReportUploadModalProps
 
                         {/* Error message */}
                         {item.status === 'error' && (
-                          <span style={{ fontSize: 11, color: '#DC2626', display: 'block', marginTop: 2 }}>
+                          <span className="report-modal-error-message">
                             ⚠ {item.errorMessage}
                           </span>
                         )}
 
                         {/* Success summary */}
                         {item.status === 'success' && item.result && (
-                          <span style={{ fontSize: 11, color: '#16A34A', display: 'block', marginTop: 2 }}>
+                          <span className="report-modal-success-summary">
                             ✓ {item.result.extractedCount} values extracted
                           </span>
                         )}
@@ -718,35 +717,24 @@ export function ReportUploadModal({ open, onOpenChange }: ReportUploadModalProps
 
               {/* Combined Extracted Parameters Summary */}
               {mergedData && mergedData.totalExtractedCount > 0 && (
-                <div
-                  style={{
-                    backgroundColor: '#F8FAFC',
-                    border: '1px solid #E2E8F0',
-                    borderRadius: 10,
-                    padding: '12px 14px',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: 8,
-                    textAlign: 'left',
-                  }}
-                >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span style={{ fontSize: 12, fontWeight: 600, color: '#0F172A' }}>
+                <div className="report-modal-merged-parameters">
+                  <div className="report-modal-merged-header">
+                    <span className="report-modal-merged-title">
                       Combined Clinical Parameters ({mergedData.totalExtractedCount})
                     </span>
                     {mergedData.patientName && (
-                      <span style={{ fontSize: 11, color: '#64748B' }}>
+                      <span className="report-modal-patient-name">
                         Patient: <strong>{mergedData.patientName}</strong>
                       </span>
                     )}
                   </div>
 
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, maxHeight: 110, overflowY: 'auto' }}>
+                  <div className="report-modal-parameter-list">
                     {mergedData.parameterDetails.map((pd) => (
                       <Badge
                         key={`${pd.fieldKey}-${pd.sourceFile}`}
                         variant="outline"
-                        className="text-[10.5px] bg-white text-emerald-800 border-emerald-200 px-2 py-0.5"
+                        className="report-modal-parameter-badge"
                       >
                         ✓ {pd.parameter}: {String(pd.value)} {pd.unit || ''}
                         {pd.sourceFile ? ` (${pd.sourceFile})` : ''}
@@ -755,7 +743,7 @@ export function ReportUploadModal({ open, onOpenChange }: ReportUploadModalProps
                   </div>
 
                   {mergedData.unmappedFields.length > 0 && (
-                    <span style={{ fontSize: 10.5, color: '#64748B' }}>
+                    <span className="report-modal-unmapped-note">
                       Unmapped tests identified: {mergedData.unmappedFields.join(', ')}
                     </span>
                   )}

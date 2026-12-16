@@ -33,6 +33,13 @@ export default function EcgStrip({ sync, color = '#ff3b4e', samples }) {
   useEffect(() => {
     const cv = ref.current
     const ctx = cv.getContext('2d')
+    const styles = getComputedStyle(cv)
+    const colors = {
+      background: styles.getPropertyValue('--ecg-bg').trim() || '#fffafb',
+      grid: styles.getPropertyValue('--ecg-grid').trim() || '#fbe4e8',
+      gridMajor: styles.getPropertyValue('--ecg-grid-major').trim() || '#f4c6d0',
+      label: styles.getPropertyValue('--ecg-label').trim() || '#6b7794',
+    }
     let W = 0
     let H = 0
     let vals = []
@@ -75,14 +82,14 @@ export default function EcgStrip({ sync, color = '#ff3b4e', samples }) {
 
     const drawGrid = () => {
       ctx.clearRect(0, 0, W, H)
-      ctx.fillStyle = '#fffafb'
+      ctx.fillStyle = colors.background
       ctx.fillRect(0, 0, W, H)
       for (let x = 0; x < W; x += 10) {
-        ctx.strokeStyle = x % 50 === 0 ? '#f4c6d0' : '#fbe4e8'
+        ctx.strokeStyle = x % 50 === 0 ? colors.gridMajor : colors.grid
         ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke()
       }
       for (let y = 0; y < H; y += 10) {
-        ctx.strokeStyle = y % 50 === 0 ? '#f4c6d0' : '#fbe4e8'
+        ctx.strokeStyle = y % 50 === 0 ? colors.gridMajor : colors.grid
         ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke()
       }
     }
@@ -129,7 +136,7 @@ export default function EcgStrip({ sync, color = '#ff3b4e', samples }) {
           pen = true
         }
         ctx.stroke()
-        ctx.fillStyle = '#6b7794'
+        ctx.fillStyle = colors.label
         ctx.font = '600 10px system-ui, sans-serif'
         ctx.textAlign = 'center'
         for (let c = 0; c < labels.length; c++) {

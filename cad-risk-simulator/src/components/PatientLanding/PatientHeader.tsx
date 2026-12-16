@@ -1,27 +1,35 @@
-import React, { useState } from 'react';
-import { UploadCloud, ArrowRight } from 'lucide-react';
+import { useState } from 'react';
+import { ArrowRight, Moon, Sun, UploadCloud } from 'lucide-react';
 
 interface PatientHeaderProps {
   onOpenUpload: () => void;
   onOpenDashboard: () => void;
+  theme: 'light' | 'dark';
+  onToggleTheme: () => void;
+  showThemeToggle: boolean;
 }
 
-export function PatientHeader({ onOpenUpload, onOpenDashboard }: PatientHeaderProps) {
+export function PatientHeader({
+  onOpenUpload,
+  onOpenDashboard,
+  theme,
+  onToggleTheme,
+  showThemeToggle,
+}: PatientHeaderProps) {
   const [imgError, setImgError] = useState(false);
 
   return (
     <header className="overview-topbar">
-      {/* Left section: Logo + divider + Title + Subtitle */}
       <div className="overview-topbar-left">
         {!imgError ? (
           <img
             src="/arohan-logo.png"
             alt="Arohan"
-            style={{ height: '28px', width: 'auto' }}
+            style={{ height: '36px', width: 'auto' }}
             onError={() => setImgError(true)}
           />
         ) : (
-          <div style={{ height: '28px', display: 'flex', alignItems: 'center', fontWeight: 700, fontSize: '15px', color: 'var(--brand)' }}>
+          <div style={{ height: '36px', display: 'flex', alignItems: 'center', fontWeight: 700, fontSize: '15px', color: 'var(--brand)' }}>
             Arohan
           </div>
         )}
@@ -35,26 +43,37 @@ export function PatientHeader({ onOpenUpload, onOpenDashboard }: PatientHeaderPr
         </div>
       </div>
 
-      {/* Center: empty on desktop */}
-      <div style={{ flex: 1 }} />
-
-      {/* Right section: Upload Report + Open Dashboard */}
       <div className="overview-topbar-actions">
+        {showThemeToggle && (
+          <button
+            type="button"
+            onClick={onToggleTheme}
+            className="overview-btn-ghost overview-theme-toggle"
+            aria-label={`Switch to ${theme === 'light' ? 'dark' : 'light'} mode`}
+            title={`Switch to ${theme === 'light' ? 'dark' : 'light'} mode`}
+          >
+            {theme === 'light' ? <Moon aria-hidden="true" /> : <Sun aria-hidden="true" />}
+            <span>{theme === 'light' ? 'Dark mode' : 'Light mode'}</span>
+          </button>
+        )}
         <button
           type="button"
           onClick={onOpenUpload}
           className="overview-btn-ghost"
           id="btn-patient-upload-report"
+          aria-label="Upload report"
+          title="Upload report"
         >
           <UploadCloud style={{ width: 15, height: 15 }} />
           <span>Upload Report</span>
         </button>
-
         <button
           type="button"
           onClick={onOpenDashboard}
           className="overview-btn-filled"
           id="btn-open-dashboard"
+          aria-label="Open dashboard"
+          title="Open dashboard"
         >
           <span>Open Dashboard</span>
           <ArrowRight style={{ width: 14, height: 14 }} />

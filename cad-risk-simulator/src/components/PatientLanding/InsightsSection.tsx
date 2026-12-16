@@ -1,12 +1,10 @@
-import React from 'react';
 import { Apple, Moon, Stethoscope } from 'lucide-react';
 
 export function InsightsSection() {
   const insights = [
     {
       id: 'activity',
-      title: 'Stay Physically Active',
-      desc: 'Regular, moderate physical activity supports vascular tone and cardiovascular endurance.',
+      title: 'Move regularly',
       iconColor: '#10B981',
       iconBg: '#ECFDF3',
       icon: (
@@ -31,24 +29,21 @@ export function InsightsSection() {
     },
     {
       id: 'diet',
-      title: 'Maintain a Balanced Diet',
-      desc: 'Nutrient-rich, fiber-focused foods support healthy lipid profiles and arterial elasticity.',
+      title: 'Eat well',
       iconColor: '#F59E0B',
       iconBg: '#FFFBEB',
       icon: <Apple style={{ width: 18, height: 18, color: '#F59E0B' }} />,
     },
     {
       id: 'stress',
-      title: 'Manage Stress & Sleep',
-      desc: 'Restorative sleep and autonomic recovery help maintain balanced heart rate variability.',
+      title: 'Rest well',
       iconColor: '#6366F1',
       iconBg: '#EEF2FF',
       icon: <Moon style={{ width: 18, height: 18, color: '#6366F1' }} />,
     },
     {
       id: 'checkup',
-      title: 'Regular Check-ups',
-      desc: 'Discuss concerning or evolving results with a qualified healthcare physician or cardiologist.',
+      title: 'Check in with your clinician',
       iconColor: '#3B82F6',
       iconBg: '#EFF6FF',
       icon: <Stethoscope style={{ width: 18, height: 18, color: '#3B82F6' }} />,
@@ -56,21 +51,20 @@ export function InsightsSection() {
   ];
 
   return (
-    <section className="overview-insights-section" aria-label="Personalized Wellness Insights">
-      {/* Header: GENERAL GUIDANCE */}
+    <section className="overview-insights-section" aria-labelledby="wellness-guidance-heading">
       <div className="overview-section-header-compact">
-        <h4 className="overview-section-eyebrow">
-          GENERAL GUIDANCE
-        </h4>
-        <span className="overview-section-subtext">
-          Personalized Wellness Insights
-        </span>
+        <h3 className="overview-section-subtext" id="wellness-guidance-heading">General Guidance</h3>
       </div>
 
       {/* 2×2 Grid of Cards */}
       <div className="overview-insights-grid">
         {insights.map((item) => (
-          <div key={item.id} className="overview-card overview-insight-card" id={`insight-card-${item.id}`}>
+          <div
+            key={item.id}
+            className="overview-card overview-insight-card"
+            id={`insight-card-${item.id}`}
+            style={{ backgroundColor: item.iconBg }}
+          >
             <div className="overview-insight-card-top">
               <div
                 className="overview-insight-icon-container"
@@ -80,7 +74,6 @@ export function InsightsSection() {
               </div>
               <h5 className="overview-insight-title">{item.title}</h5>
             </div>
-            <p className="overview-insight-desc">{item.desc}</p>
           </div>
         ))}
       </div>

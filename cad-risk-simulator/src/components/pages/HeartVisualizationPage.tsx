@@ -1,4 +1,4 @@
-﻿import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useSimStore } from '../../store/simStore';
 import HeartScene from '../HeartVisualization/HeartScene';
 import EcgStrip from '../HeartVisualization/EcgStrip';
@@ -19,6 +19,7 @@ import {
 import '../HeartVisualization/styles/heart-visualization.css';
 import '../HeartVisualization/styles/heart-visualization.enhanced.v2.css';
 import { resolveApoBApoA1Ratio } from '../../features/apoRatio';
+import '../HeartVisualization/styles/heart-visualization.standalone.css';
 
 type HeartStop = 'full' | 'cardio' | 'heart' | 'narrowing';
 type Mode = 'patient' | 'manual';
@@ -218,12 +219,13 @@ export function HeartVisualizationPage() {
   );
   const totalPoints = contributions.reduce((sum, c) => sum + c.points, 0);
   const DONUT_C = 2 * Math.PI * 40;
-  let donutOffset = 0;
-  const segments = contributions.map((c) => {
+  const segments = contributions.map((c, index) => {
     const len = totalPoints > 0 ? (c.points / totalPoints) * DONUT_C : 0;
-    const seg = { ...c, len, offset: donutOffset };
-    donutOffset += len;
-    return seg;
+    const offset = contributions.slice(0, index).reduce(
+      (sum, preceding) => sum + (totalPoints > 0 ? (preceding.points / totalPoints) * DONUT_C : 0),
+      0,
+    );
+    return { ...c, len, offset };
   });
 
   const views: [HeartStop, string][] = [
@@ -408,18 +410,20 @@ export function HeartVisualizationPage() {
                   </button>
                 </div>
 
-                <h4 className="hv-sub">What if they change?</h4>
-                <p className="hv-note" style={{ marginTop: 0 }}>
-                  Slows the projection only; today's picture stays the same.
-                </p>
-                <div className="hv-checks">
-                  {WHAT_IF_OPTIONS.map(([key, label]) => (
-                    <label key={key}>
-                      <input type="checkbox" checked={Boolean(whatIf[key])} onChange={(e) => setWhatIf((w) => ({ ...w, [key]: e.target.checked }))} />
-                      {label}
-                    </label>
-                  ))}
-                </div>
+                <details className="hv-whatif">
+                  <summary>What if they change?</summary>
+                  <p className="hv-note" style={{ marginTop: 0 }}>
+                    Slows the projection only; today&apos;s picture stays the same.
+                  </p>
+                  <div className="hv-checks">
+                    {WHAT_IF_OPTIONS.map(([key, label]) => (
+                      <label key={key}>
+                        <input type="checkbox" checked={Boolean(whatIf[key])} onChange={(e) => setWhatIf((w) => ({ ...w, [key]: e.target.checked }))} />
+                        {label}
+                      </label>
+                    ))}
+                  </div>
+                </details>
               </>
             ) : (
               <label className="hv-scrub">
@@ -496,7 +500,7 @@ export function HeartVisualizationPage() {
                       <div key={s.label}>
                         <i style={{ background: s.color }} />
                         <span>{s.label}</span>
-                        <b>{s.points}</b>
+                        <b>{Number.isInteger(s.points) ? s.points : s.points.toFixed(1)}</b>
                       </div>
                     ))}
                   </div>

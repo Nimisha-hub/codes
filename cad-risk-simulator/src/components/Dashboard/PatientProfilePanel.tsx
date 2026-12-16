@@ -11,13 +11,12 @@
  * All inputs are strictly structured (dropdowns, toggles, radio buttons, numeric inputs).
  */
 
-import React from 'react';
-import { useSimStore } from '../../store/simStore';
-import { RangeIndicator } from '../RangeIndicator';
+// import { RangeIndicator } from '../RangeIndicator';
 
 export interface PatientProfileData {
   // Demographics
   name?: string;
+  age?: number;
   ageRange: string;
   sex: 'male' | 'female';
   ethnicity: string;
@@ -28,6 +27,8 @@ export interface PatientProfileData {
   smoking: 'never' | 'former' | 'current';
   activity: 'sedentary' | 'moderate' | 'active';
   dietAlcohol: 'balanced' | 'high_risk';
+  diet?: 'poor' | 'moderate' | 'good';
+  alcohol?: 'none' | 'light' | 'moderate' | 'heavy';
 
   // Medical History
   diabetes: boolean;
@@ -41,6 +42,7 @@ export interface PatientProfileData {
   dyspnea: boolean;
   fatigue: boolean;
   palpitations: boolean;
+  stressLevel?: 'low' | 'moderate' | 'high';
 }
 
 export const DEFAULT_PATIENT_PROFILE_DATA: PatientProfileData = {

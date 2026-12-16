@@ -475,6 +475,36 @@ const DEFAULT_PRESET = SCENARIO_PRESETS[0];
 
 let waveformTicker = 0;
 
+/**
+ * Everything a report adds on top of a scenario. Cleared when the report is removed and
+ * when a preset or random patient is loaded: those are a different patient, so the
+ * report's values (and the report itself) no longer apply.
+ */
+const CLEARED_REPORT_STATE = {
+  hsCRP: 0,
+  apoA1: null,
+  reportedApoBRatio: null,
+  hba1c: 0,
+  fastingGlucose: 0,
+  postprandialGlucose: 0,
+  vldl: 0,
+  plaqueType: 'none' as PlaqueType,
+  plaqueLocation: [] as string[],
+  stenosisSeverity: 'none' as StenosisSeverity,
+  uploadedReport: null,
+  uploadedReports: [] as UploadedReport[],
+  reportConflicts: [] as ParameterConflict[],
+};
+
+/** The report's patient ID is kept for the session; forget it with the report. */
+function forgetReportPatientId() {
+  try {
+    if (typeof window !== 'undefined') window.sessionStorage?.removeItem('arohan_patient_id');
+  } catch {
+    // storage unavailable
+  }
+}
+
 export const useSimStore = create<SimState>((set, get) => ({
   params: { ...DEFAULT_PRESET.params },
   activeProfile: DEFAULT_PRESET,
@@ -605,6 +635,8 @@ export const useSimStore = create<SimState>((set, get) => ({
   applyProfile: (profileId) => {
     const profile = SCENARIO_PRESETS.find(p => p.id === profileId);
     if (!profile) return;
+    // a preset is a different patient (see CLEARED_REPORT_STATE below)
+    forgetReportPatientId();
 
     const presetLab = profile.labInputs ?? {};
     const defaultLpa = profile.category === 'cad' || profile.category === 'cvd'
@@ -650,9 +682,8 @@ export const useSimStore = create<SimState>((set, get) => ({
         apoBPanel: newApoBPanel,
         fai: faiVal,
         cac: cacVal,
-        // a preset is a different patient: the report's measured ApoA1 / ratio no longer apply
-        apoA1: null,
-        reportedApoBRatio: null,
+        // a preset is a different patient: the report and its values no longer apply
+        ...CLEARED_REPORT_STATE,
         diseaseSubScores: nextScores,
         // CVD-specific state
         activeDiseaseParams: profile.diseaseParameters ?? null,
@@ -723,6 +754,7 @@ export const useSimStore = create<SimState>((set, get) => ({
       finalCac
     );
 
+    forgetReportPatientId();
     set({
       params,
       patientProfile: updatedProfile,
@@ -730,9 +762,8 @@ export const useSimStore = create<SimState>((set, get) => ({
       apoBPanel: newApoB,
       fai: finalFai,
       cac: finalCac,
-      // a random patient: the report's measured ApoA1 / ratio no longer apply
-      apoA1: null,
-      reportedApoBRatio: null,
+      // a random patient: the report and its values no longer apply
+      ...CLEARED_REPORT_STATE,
       diseaseSubScores: nextScores,
       activeProfile: null,
       // Clear CVD-specific state on randomize
@@ -1151,33 +1182,10 @@ export const useSimStore = create<SimState>((set, get) => ({
     const s = get();
     const targetProfileId = s.lastActiveProfileId || SCENARIO_PRESETS[0].id;
 
-    const sessionStore = typeof sessionStorage !== 'undefined'
-      ? sessionStorage
-      : (typeof window !== 'undefined' && window.sessionStorage ? window.sessionStorage : null);
-    if (sessionStore) {
-      try {
-        sessionStore.removeItem('arohan_patient_id');
-      } catch {
-        // ignore
-      }
-    }
+    forgetReportPatientId();
 
     // Reset report state
-    set({
-      hsCRP: 0,
-      apoA1: null,
-      reportedApoBRatio: null,
-      hba1c: 0,
-      fastingGlucose: 0,
-      postprandialGlucose: 0,
-      vldl: 0,
-      plaqueType: 'none',
-      plaqueLocation: [],
-      stenosisSeverity: 'none',
-      uploadedReport: null,
-  uploadedReports: [],
-  reportConflicts: [],
-    });
+    set({ ...CLEARED_REPORT_STATE });
 
     // Restore the scenario preset it was on
     get().applyProfile(targetProfileId);

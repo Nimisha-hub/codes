@@ -29,17 +29,17 @@ Upload `full_test_report.pdf` (or the PNG) from the landing page, click **Upload
 
 | Where | What it should show |
 |---|---|
-| Upload box | "Patient: Meera Nair", 22 values listed; unmapped: Serum Creatinine, Hemoglobin (CBC), TSH; Apply enabled; no red warning |
-| Landing page | Patient ID SYN-2026-0458 · Age 50-59 · Gender **Female** · CAC 186 · FAI -68.0 · HR 84 |
+| Upload box | "Patient: Meera Nair", values listed with ApoA1 134; unmapped: Serum Creatinine, Hemoglobin (CBC), TSH; Apply enabled; no red warning |
+| Patient Overview (landing) | Patient ID SYN-2026-0458 · Age 50-59 · Gender **Female** · **36% Moderate Risk** · CAC 186 · FAI -68.0 · HR 84 |
+| Dashboard | Same header and 36% · BP about 148/92 (the live value moves by about 1 mmHg) · heart preview "Stenosis grade 50-70%" · key findings TC 236, LDL 152, HDL 41, TG 214, ApoB 128, Lp(a) 62 · "Recent Risk Trend" from recorded readings |
 | Patient Profile | Name Meera Nair · Sex Female · BMI 29.4 · Age shows 55 (the profile only stores the 50-59 band; the model uses 58) |
-| Lab Report | TC 236 · HDL 41 · LDL 152 · VLDL 43 · TG 214 · ApoB 128 (from report) · ApoA1 134 · ApoB/ApoA1 0.96 (from report) · Lp(a) 62 · hs-CRP 3.8 · HbA1c 6.4 · FBS 118 · PPBS 176 · CAC 186 · FAI -68 · Plaque mixed · Stenosis 50-70% · BP 148/92 · HR 84 · BMI 29.4 |
-| Dashboard | BP 148/92 (the live value moves by about 1 mmHg) · cholesterol 236 · triglycerides 214 |
-| Risk Engine | Metabolic-Vascular row: `…/… · 214 · 236` (measured lipids, not the PPG estimate) |
-| 3D Heart | Meera Nair · 50-59 · female · **Stage 2: Moderate narrowing**, "Based on: CT angiogram stenosis grade"; the narrowing tag climbs to **60%** over about 6 seconds |
-| Patient Report | Gender Female · mixed plaque in LAD, LCX · CAC 186 · BP 148/92 · BMI 29.4 · hs-CRP 3.8 · LDL 152 · HbA1c 6.4 · ApoB 128 |
-| Risk % (gauge, landing, heart card, report) | The same number on all four. With a fresh profile: **36%, Moderate** |
+| Lab Report | TC 236 · HDL 41 · TG 214 · Lp(a) 62 · FAI -68 · CAC 186 · LDL 152 (reported) · ApoB 128 (reported) · ApoA1 134 · ApoB/ApoA1 0.96 (reported) · hs-CRP 3.8 · HbA1c 6.4 · fasting glucose 118 · post-meal glucose 176 · stenosis 50–70% · plaque mixed · location LAD, LCX. **Manual entry** opens the entry panel with these values |
+| Risk Engine | Trained CAD model **36%** Moderate, with what raises and lowers it · rule-based score shown separately "for reference" · Metabolic / vascular row `…/… mmHg · 236 mg/dL` (measured, not the PPG estimate) |
+| 3D Heart | Meera Nair · 50-59 · female · **Stage 2: Moderate narrowing** (CT angiogram grade takes priority); the narrowing tag climbs to **60%** over about 6 seconds; CAD Model card 36% |
+| Patient Report | Chance of CAD 36% · Moderate risk · trained model · Sex Female. **Open full report (PDF)**: mixed plaque in LAD, LCX · CAC 186 · BP 148/92 · BMI 29.4 · hs-CRP 3.8 · LDL 152 · HbA1c 6.4 · ApoB 128 |
+| Risk % (landing, dashboard, Risk Engine, heart card, report) | The same number everywhere. With a fresh page: **36%, Moderate** |
 
-After loading any preset, ApoA1 and the ApoB/ApoA1 ratio should say **Not available** (the report's values belong to Meera, not the preset patient).
+After loading any preset (Scenario menu), the report is cleared: the Lab Report shows **Not reported** for ApoA1, hs-CRP, glucose and the CT values, ApoB is **estimated**, the patient ID changes, and the overview goes back to "Upload a report".
 
 Two extra checks:
 - Upload `full_test_report.pdf` and `other_patient_report.txt` together: a red "different patients" warning naming Meera Nair and Arjun Shetty should appear, and Apply should be disabled.
