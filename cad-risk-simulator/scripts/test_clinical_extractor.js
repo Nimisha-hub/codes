@@ -191,6 +191,24 @@ async function runTests() {
   assertEqual('Lp(a) short form', parseClinicalText('Lp(a) 48 mg/dL').fields.lpa, 48);
   assertEqual('Lipoprotein(a) no space', parseClinicalText('Lipoprotein(a)  55 mg/dL').fields.lpa, 55);
   assertEqual('ApoB line: no ApoA1', parseClinicalText('Apolipoprotein B 128 mg/dL').fields.apoA1, undefined);
+  // Report photos / scans: OCR slips that must not turn into wrong values
+  assertEqual('OCR dropped decimal: HbA1c "59 %" is 5.9', parseClinicalText('HbA1c (Glycosylated Hb) 59 % <5.7').fields.hba1c, 5.9);
+  assertEqual('HbA1c with no unit is not guessed', parseClinicalText('HbA1c 59').fields.hba1c, undefined);
+  assertEqual('HbA1c 48 mmol/mol converted', parseClinicalText('HbA1c 48 mmol/mol (< 42)').fields.hba1c, 6.5);
+  assertEqual('leading zero "03 mg/dL" is 0.3 mg/dL (3 mg/L)', parseClinicalText('hs-CRP 03 mg/dL (<0.3)').fields.hsCRP, 3);
+  assertEqual('OCR space in "hs -CRP"', parseClinicalText('hs -CRP 3.8 mg/L < 1.0').fields.hsCRP, 3.8);
+  const ldlOnly = parseClinicalText('LDL cholesterol 3.9 mmol/L (<3.0)');
+  assertEqual('LDL-only report: no total cholesterol', ldlOnly.fields.totalCholesterol, undefined);
+  assertEqual('LDL-only report: LDL read', ldlOnly.fields.ldl, 151);
+  const unreadableTotal = parseClinicalText('Serum cholesterol 58 mmolL (<5.0)\nLDL cholesterol 3.9 mmol/L (<3.0)');
+  assertEqual('unreadable total line: not taken from the LDL line', unreadableTotal.fields.totalCholesterol, undefined);
+  const garbled = parseClinicalText('VLDL Cholesterol 43 mg/dL < 30\nDL Cholesterol 152 mg/dL < 100');
+  assertEqual('garbled LDL line: VLDL value not used as LDL', garbled.fields.ldl, undefined);
+  assertEqual('garbled LDL line: not used as total cholesterol', garbled.fields.totalCholesterol, undefined);
+  assertEqual('VLDL still read', garbled.fields.vldl, 43);
+  assertEqual('Non-HDL line is not HDL', parseClinicalText('Non-HDL Cholesterol 210 mg/dL < 130').fields.hdl, undefined);
+  assertEqual('title read as "Mr:"', parseClinicalText('Patient Name : Mr: Imran Khan Age/Sex : 44 Yrs/M').fields.patientName, 'Imran Khan');
+  assertEqual('trailing dot dropped from name', parseClinicalText('Patient Name: Mr. Mohan Das.   Age: 55').fields.patientName, 'Mohan Das');
   // OCR often reads the 1 in HbA1c as a lowercase L
   assertEqual('OCR HbAlc', parseClinicalText('HbAlc 6.4 % <5.7').fields.hba1c, 6.4);
   // text PDFs often put two spaces between every word: a double space is not a column break

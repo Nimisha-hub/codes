@@ -10,6 +10,8 @@ One invented patient (Mrs. Meera Nair, 58, female) with **every value the report
 | `expected.json` | The value each field must come out as |
 | `other_patient_report.txt` | A different patient (Mr. Arjun Shetty, 61, male) |
 | `repeat_report_edited.txt` | Meera again, with total cholesterol 251 instead of 236 |
+| `images/` | The report as 7 images: clean scan, low resolution, heavy JPEG, tilted, blurred, phone photo, faded copy |
+| `make_report_images.py` | Rebuilds `images/` (`pip install opencv-python-headless pillow`, plus poppler's `pdftoppm`) |
 | `make_full_report.py` | Rebuilds all of the above (`pip install reportlab pillow`) |
 
 ## Automated test
@@ -19,7 +21,10 @@ From `cad-risk-simulator/`:
 ```
 npx tsx scripts/test_full_report.mts          # text + PDF (about 86 checks)
 npx tsx scripts/test_full_report.mts --ocr    # also the scanned image (downloads OCR data once)
+npx tsx scripts/test_full_report.mts --images # also the 7 photo / scan versions
 ```
+
+With `--images`, every image must give **no wrong values**: a value OCR can't read is listed as missed (the model then uses a typical value and says so), but a misread number fails the test. Each image must also give at least 80% of the fields.
 
 It runs the files through the same reader functions the upload box uses. It checks all 26 fields, that nothing extra is read, the report date, and that creatinine, haemoglobin and TSH are listed as unmapped. It also runs the merge step behind "Apply" and checks that all values survive, with no discrepancies and no different-patient warning. Then it checks that Arjun's report is flagged as a different patient, and that the repeat report raises one cholesterol discrepancy. The exit code is 1 if anything fails.
 

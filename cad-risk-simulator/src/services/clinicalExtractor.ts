@@ -170,6 +170,14 @@ interface ExtractedMetricMatch {
   rawSnippet?: string;
 }
 
+/**
+ * A lab value as printed. OCR often drops the decimal point; a value written with a
+ * leading zero ("03", "05") can only be a decimal (0.3, 0.5), never an integer.
+ */
+function parseLabNumber(token: string): number {
+  return /^0\d+$/.test(token) ? parseFloat(`0.${token.slice(1)}`) : parseFloat(token);
+}
+
 function matchValueAfterEntity(
   cleanedText: string,
   entityRegex: RegExp,
@@ -184,7 +192,7 @@ function matchValueAfterEntity(
   // Match the first number, ignoring non-numeric characters (up to 60 chars)
   const numMatch = after.match(/^[^\d<>]{0,60}?([0-9]+(?:\.[0-9]+)?)\s*([a-zA-Z%µ²³^/]+(?:\s*[a-zA-Z%µ²³^/]+)*)?/i);
   if (numMatch) {
-    let val = parseFloat(numMatch[1]);
+    let val = parseLabNumber(numMatch[1]);
     const unitStr = numMatch[2] ? numMatch[2].trim() : undefined;
     if (!isNaN(val)) {
       if (unitConverter) {
@@ -245,7 +253,7 @@ function extractNumericMetric(
     const cleaned = cleanLineForPatientResult(firstLine);
     const numMatch = cleaned.match(/^[^\d<>]{0,25}?([0-9]+(?:\.[0-9]+)?)\s*([a-zA-Z%µ/²^3]+)?/i);
     if (numMatch) {
-      let val = parseFloat(numMatch[1]);
+      let val = parseLabNumber(numMatch[1]);
       const unitStr = numMatch[2];
       if (!isNaN(val)) {
         if (unitConverter) val = unitConverter(val, unitStr);
@@ -277,9 +285,9 @@ export function parseClinicalText(rawText: string, pageNumber?: number): Extract
   // Patient Name
   // Titles (Mr/Mrs/Ms/Miss/Dr/Smt/Shri/Kumari...) are dropped from the name; see the sex fallback below.
   const nameMatch =
-    text.match(/(?:Patient\s*Name|Patient\s*Full\s*Name|Full\s*Name|Pt\s*Name|Name\s*of\s*Patient)[\s.:|-]+(?:(?:Mrs|Mr|Ms|Miss|Dr|Smt|Shri|Sri|Kum|Kumari|Master)\.?\s+)?([A-Za-z\s.]{3,35})/i) ||
-    text.match(/(?:^|\n)\s*Name[\s.:|-]+(?:(?:Mrs|Mr|Ms|Miss|Dr|Smt|Shri|Sri|Kum|Kumari|Master)\.?\s+)?([A-Za-z\s.]{3,35})/i) ||
-    text.match(/(?:^|\n)\s*Patient\s*[:|]\s*(?:(?:Mrs|Mr|Ms|Miss|Dr|Smt|Shri|Sri|Kum|Kumari|Master)\.?\s+)?([A-Za-z\s.]{3,35})/i);
+    text.match(/(?:Patient\s*Name|Patient\s*Full\s*Name|Full\s*Name|Pt\s*Name|Name\s*of\s*Patient)[\s.:|-]+(?:(?:Mrs|Mr|Ms|Miss|Dr|Smt|Shri|Sri|Kum|Kumari|Master)[.:,]?\s+)?([A-Za-z\s.]{3,35})/i) ||
+    text.match(/(?:^|\n)\s*Name[\s.:|-]+(?:(?:Mrs|Mr|Ms|Miss|Dr|Smt|Shri|Sri|Kum|Kumari|Master)[.:,]?\s+)?([A-Za-z\s.]{3,35})/i) ||
+    text.match(/(?:^|\n)\s*Patient\s*[:|]\s*(?:(?:Mrs|Mr|Ms|Miss|Dr|Smt|Shri|Sri|Kum|Kumari|Master)[.:,]?\s+)?([A-Za-z\s.]{3,35})/i);
   if (nameMatch) {
     // A name ends at a line break, a tab, or the next column: a gap wider than the gap between
     // its words. Text PDFs often put two spaces between every word ("Meera  Nair  Age/Sex"),
@@ -292,6 +300,7 @@ export function parseClinicalText(rawText: string, pageNumber?: number): Extract
       // stop at the next label; "/" too, since OCR joins columns with one space ("Deepa S Age/Sex : 39")
       .replace(/(?:Patient\s*ID|\bPID\b|\bUHID\b|\bAge|\bGender|\bSex|\bDate|\bRef|\bDOB|\bPhone|\bDr)(?:[\s.:|/-].*|$)/i, '')
       .replace(/\s+/g, ' ')
+      .replace(/[\s.,:;-]+$/, '')
       .trim();
     if (
       rawName.length >= 2 &&
@@ -500,8 +509,15 @@ export function parseClinicalText(rawText: string, pageNumber?: number): Extract
   }
 
   // 5. Total Cholesterol (mg/dL or mmol/L)
+  // "Cholesterol" alone also appears on HDL / LDL / VLDL / non-HDL lines and ratios: leave
+  // those out (also OCR-garbled ones such as "DL Cholesterol", "{DL Cholesterol"), or an
+  // LDL value becomes total cholesterol when the total line can't be read.
+  const tcText = text
+    .split('\n')
+    .filter((line) => !/(?:\b(?:V?LDL|HDL)\b|Non[\s-]*HDL|Low\s+Density|High\s+Density|\bratio\b|\/\s*HDL|\S*DL[\s-]*Chol)/i.test(line))
+    .join('\n');
   const tc = extractNumericMetric(
-    text,
+    tcText,
     /(?:(?:Total|Serum|S\.?)\s*[-–]?\s*Cholesterol|Cholesterol[,\s\-–]+Total|Cholesterol\s*\(\s*Total\s*\)|T-?Chol\b|\bTC\b|Cholesterol-Total\b|Cholesterol\b)/i,
     50,
     600,
@@ -524,7 +540,7 @@ export function parseClinicalText(rawText: string, pageNumber?: number): Extract
   // 6. HDL Cholesterol (mg/dL or mmol/L)
   const hdl = extractNumericMetric(
     text,
-    /(?:High\s+Density\s+Lipoproteins?(?:\s*\(HDL\))?|HDL(?:\s*[-–]?\s*Cholesterol)?(?:\s*[-–]?\s*Direct)?|HDL-?C|\bHDL\b)/i,
+    /(?:High\s+Density\s+Lipoproteins?(?:\s*\(HDL\))?|(?<![A-Za-z]|Non[\s-]{0,2})HDL(?:\s*[-–]?\s*Cholesterol)?(?:\s*[-–]?\s*Direct)?|(?<![A-Za-z]|Non[\s-]{0,2})HDL-?C|(?<!Non[\s-]{0,2})\bHDL\b)/i,
     10,
     150,
     (val, unit) => (unit && /mmol/i.test(unit) ? val * 38.67 : val)
@@ -546,7 +562,7 @@ export function parseClinicalText(rawText: string, pageNumber?: number): Extract
   // 7. LDL Cholesterol (mg/dL or mmol/L)
   const ldl = extractNumericMetric(
     text,
-    /(?:Low\s+Density\s+Lipoproteins?(?:\s*\(LDL\))?|LDL(?:\s*[-–]?\s*Cholesterol)?(?:\s*[-–]?\s*(?:Direct|Calculated|\(Direct\)|\(Calculated\)))?|LDL-?C|\bLDL\b)/i,
+    /(?:(?<!Very\s+)Low\s+Density\s+Lipoproteins?(?:\s*\(LDL\))?|(?<![A-Za-z])LDL(?:\s*[-–]?\s*Cholesterol)?(?:\s*[-–]?\s*(?:Direct|Calculated|\(Direct\)|\(Calculated\)))?|(?<![A-Za-z])LDL-?C|\bLDL\b)/i,
     20,
     450,
     (val, unit) => (unit && /mmol/i.test(unit) ? val * 38.67 : val)
@@ -702,7 +718,7 @@ export function parseClinicalText(rawText: string, pageNumber?: number): Extract
   // 13. High-Sensitivity CRP (hs-CRP) (mg/L or mg/dL)
   const hscrp = extractNumericMetric(
     text,
-    /(?:High[- ]?Sensitivity\s+(?:C[- ]?Reactive\s+Protein|CRP)(?:\s*\(hs[- ]?CRP\))?|hs[- ]?(?:C[- ]?Reactive\s+Protein|CRP)|hsCRP)/i,
+    /(?:High[- ]?Sensitivity\s+(?:C[- ]?Reactive\s+Protein|CRP)(?:\s*\(hs[- ]?CRP\))?|hs\s*[-–]?\s*(?:C\s*[-–]?\s*Reactive\s+Protein|CRP)|hsCRP)/i,
     0.05,
     100,
     (val, unit) => (unit && /mg\/dl/i.test(unit) ? val * 10 : val)
@@ -727,7 +743,12 @@ export function parseClinicalText(rawText: string, pageNumber?: number): Extract
     /(?:Hb\s*A[1lI|]c|HbA[1lI|]c(?:\s*\(Glycated\s+Hemoglobin\))?|Glycosylated\s+Hemoglobin|Glycated\s+Hemoglobin|Hemoglobin\s+A1c|A1C\b)/i,
     3.0,
     20.0,
-    (val, unit) => (unit && /mmol\/mol/i.test(unit) ? (val * 0.09148) + 2.152 : val)
+    (val, unit) =>
+      unit && /mmol\/mol/i.test(unit)
+        ? (val * 0.09148) + 2.152
+        : unit && /%/.test(unit) && val >= 20 && val < 200 && Number.isInteger(val)
+          ? val / 10 // OCR dropped the decimal point
+          : val
   );
   if (hba1c !== undefined) {
     fields.hba1c = Math.round(hba1c.value * 10) / 10;
