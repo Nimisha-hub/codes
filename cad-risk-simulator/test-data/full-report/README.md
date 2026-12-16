@@ -25,7 +25,7 @@ It runs the files through the same reader functions the upload box uses. It chec
 
 ## Manual check on the website
 
-Upload `full_test_report.pdf` (or the PNG) from the landing page, click **Upload & Analyze**, then **Apply to Patient Assessment**. Start from a fresh page load: the profile values that aren't in a report (smoking, family history, chest pain and so on) affect the risk %.
+On the landing page, tick the **Patient consent** box (upload stays locked until you do), then upload `full_test_report.pdf` (or the PNG), click **Upload & Analyze**, then **Apply to Patient Assessment**. Start from a fresh page load: the profile values that aren't in a report (smoking, family history, chest pain and so on) affect the risk %.
 
 | Where | What it should show |
 |---|---|

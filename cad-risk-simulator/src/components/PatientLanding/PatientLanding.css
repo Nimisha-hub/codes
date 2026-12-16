@@ -2370,3 +2370,228 @@
     width: 100%;
   }
 }
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   Patient Overview before a report: two halves.
+   Left: overview, patient consent, upload. Right: healthy heart animation.
+   ───────────────────────────────────────────────────────────────────────────── */
+.overview-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: stretch;
+  gap: 24px;
+  width: 100%;
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 24px;
+}
+
+.overview-split-left,
+.overview-split-right {
+  display: flex;
+  min-width: 0;
+}
+
+.overview-split-left {
+  align-items: center;
+  justify-content: center;
+}
+
+.overview-split .overview-empty-state {
+  width: min(100%, 540px);
+  padding: 8px 0;
+}
+
+/* Patient consent */
+.overview-consent {
+  width: 100%;
+  margin: 0 0 14px;
+  padding: 14px 16px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  text-align: left;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.overview-consent-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.overview-consent-header svg {
+  width: 16px;
+  height: 16px;
+  color: var(--brand-accent);
+  flex-shrink: 0;
+}
+
+.overview-consent-header h2 {
+  margin: 0;
+  color: var(--t1);
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.overview-consent-intro {
+  margin: 0 0 6px;
+  color: var(--t3);
+  font-size: 12px;
+}
+
+.overview-consent-points {
+  display: grid;
+  gap: 5px;
+  margin: 0 0 12px;
+  padding-left: 18px;
+  color: var(--t2);
+  font-size: 12px;
+  line-height: 1.5;
+  list-style: disc;
+}
+
+.overview-consent-points li::marker {
+  color: var(--t4);
+}
+
+.overview-consent-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 10px 12px;
+  border: 1px solid var(--line-soft);
+  border-radius: 9px;
+  background: var(--surface-2);
+  color: var(--t1);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.45;
+  cursor: pointer;
+}
+
+.overview-consent-check input {
+  width: 16px;
+  height: 16px;
+  margin: 1px 0 0;
+  flex-shrink: 0;
+  accent-color: var(--brand-accent);
+  cursor: pointer;
+}
+
+.overview-consent-check input:focus-visible {
+  outline: 2px solid var(--brand-accent);
+  outline-offset: 2px;
+}
+
+.overview-consent-prompted {
+  border-color: var(--risk-mod-border);
+  box-shadow: 0 0 0 3px var(--risk-mod-bg);
+}
+
+.overview-consent-given {
+  border-color: var(--risk-low-border);
+}
+
+.overview-consent-needed {
+  margin: 8px 0 0;
+  color: var(--risk-mod);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.overview-consent-status {
+  margin: 8px 0 0;
+  color: var(--t3);
+  font-size: 11px;
+}
+
+/* Upload is locked until consent is given */
+.overview-page .overview-empty-dropzone[data-locked='true'],
+.overview-page .overview-empty-dropzone[data-locked='true']:hover,
+.overview-page[data-theme='dark'] .overview-empty-dropzone[data-locked='true']:hover {
+  border-color: var(--line);
+  background-color: var(--surface);
+  box-shadow: none;
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.overview-page .overview-empty-dropzone[data-locked='true']:focus-visible {
+  box-shadow: 0 0 0 3px var(--risk-mod-bg);
+}
+
+/* Healthy heart (right half) */
+.overview-healthy-heart {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+
+.overview-healthy-heart-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 16px 10px;
+}
+
+.overview-healthy-heart-icon {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: var(--risk-low-bg);
+  color: var(--risk-low);
+  flex-shrink: 0;
+}
+
+.overview-healthy-heart-icon svg {
+  width: 17px;
+  height: 17px;
+}
+
+.overview-healthy-heart-eyebrow {
+  display: block;
+  color: var(--t4);
+  font-size: 9px;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+}
+
+.overview-healthy-heart-header h2 {
+  margin: 1px 0 0;
+  color: var(--t1);
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.overview-page .heart-visualization.overview-healthy-heart .overview-healthy-heart-stage {
+  min-height: clamp(300px, 44vh, 520px);
+}
+
+.overview-healthy-heart-caption {
+  margin: 0;
+  padding: 4px 16px 14px;
+  color: var(--t3);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+@media (max-width: 960px) {
+  .overview-split {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 16px;
+  }
+
+  .overview-page .heart-visualization.overview-healthy-heart .overview-healthy-heart-stage {
+    min-height: 280px;
+  }
+}
