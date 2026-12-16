@@ -2595,3 +2595,60 @@
     min-height: 280px;
   }
 }
+
+.overview-consent-note {
+  margin: 8px 0 0;
+  color: var(--t4);
+  font-size: 11px;
+}
+
+/* De-identification notice and withdrawal, below the overview once a report is applied */
+.overview-data-controls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 16px;
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--t2);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.overview-data-controls > svg {
+  width: 18px;
+  height: 18px;
+  color: var(--risk-low);
+  flex-shrink: 0;
+}
+
+.overview-data-controls p {
+  flex: 1;
+  margin: 0;
+}
+
+.overview-data-withdraw {
+  flex-shrink: 0;
+  padding: 7px 12px;
+  border: 1px solid var(--risk-high-border);
+  border-radius: 8px;
+  background: var(--risk-high-bg);
+  color: var(--risk-high);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.overview-data-withdraw:hover,
+.overview-data-withdraw:focus-visible {
+  border-color: var(--risk-high);
+}
+
+@media (max-width: 640px) {
+  .overview-data-controls {
+    flex-wrap: wrap;
+  }
+}

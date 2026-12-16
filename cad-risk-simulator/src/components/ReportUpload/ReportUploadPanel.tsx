@@ -345,7 +345,7 @@ export function ReportUploadPanel({ isOpen, onClose }: ReportUploadPanelProps) {
         {/* File Preview */}
         {uploadedReport && (
           <div className="report-panel-preview">
-            {uploadedReport.fileType === 'image' ? (
+            {uploadedReport.fileType === 'image' && uploadedReport.fileUrl ? (
               <img
                 src={uploadedReport.fileUrl}
                 alt="Uploaded report preview"

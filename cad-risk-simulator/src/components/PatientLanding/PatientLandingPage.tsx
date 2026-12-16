@@ -64,6 +64,14 @@ export function PatientLandingPage() {
 
   // Determine whether a report has been successfully processed
   const uploadedReport = useSimStore((s) => s.uploadedReport);
+  const deleteReportData = useSimStore((s) => s.deleteReportData);
+
+  // Withdrawing consent deletes the report (nothing is stored outside this browser tab)
+  const withdrawConsent = () => {
+    deleteReportData();
+    setConsent(false);
+    setDashboardOpen(false);
+  };
   const hasAppliedReport = uploadedReport?.status === 'applied';
 
   // Every upload button goes through here: no upload without the patient's consent.
@@ -134,6 +142,17 @@ export function PatientLandingPage() {
                     <DiseaseRiskSection />
                   </div>
                 </div>
+
+                <section className="overview-data-controls" aria-label="Your data">
+                  <ShieldCheck aria-hidden="true" />
+                  <p>
+                    Your report was de-identified when you submitted it: name, patient ID and file name removed. You
+                    are shown as <strong>{uploadedReport?.patientId ?? 'an anonymous patient'}</strong>.
+                  </p>
+                  <button type="button" className="overview-data-withdraw" onClick={withdrawConsent}>
+                    Withdraw consent and delete my data
+                  </button>
+                </section>
               </main>
             </>
           ) : (

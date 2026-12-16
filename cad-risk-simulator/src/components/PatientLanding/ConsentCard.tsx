@@ -33,18 +33,13 @@ export const ConsentCard = forwardRef<HTMLInputElement, ConsentCardProps>(functi
       <p className="overview-consent-intro">Before you upload a report, please read the following:</p>
       <ul className="overview-consent-points">
         <li>
-          This is a research prototype. Its results are estimates, not a diagnosis or medical advice. Talk to a
-          doctor about your heart health.
+          All personal identifiers are removed, and only anonymized, aggregated insights appear on the public
+          dashboard.
         </li>
         <li>
-          Your report is read in this browser. It isn&apos;t uploaded or stored on a server, and it&apos;s cleared
-          when you close this tab.
+          We comply with the Digital Personal Data Protection (DPDP) Act, 2023, never share your personal data with
+          third parties, and let you withdraw consent or request deletion anytime.
         </li>
-        <li>
-          If you open the full patient report, your risk result and test values (not your name or ID) are sent to
-          our server and an AI service (Groq) to write plain-language explanations.
-        </li>
-        <li>Only upload your own report, or one you have permission to share.</li>
       </ul>
       <label className="overview-consent-check">
         <input
@@ -54,8 +49,12 @@ export const ConsentCard = forwardRef<HTMLInputElement, ConsentCardProps>(functi
           onChange={(e) => onChange(e.target.checked)}
           aria-describedby={prompted && !consented ? 'overview-consent-needed' : undefined}
         />
-        <span>I have read this and agree to my report being processed as described.</span>
+        <span>
+          I consent to Hasprana Health Care Solutions Private Limited for processing my uploaded report for
+          research.
+        </span>
       </label>
+      <p className="overview-consent-note">Results are research estimates, not a diagnosis or medical advice.</p>
       {prompted && !consented && (
         <p id="overview-consent-needed" className="overview-consent-needed" role="alert">
           Please agree to the consent above before uploading a report.
