@@ -6,6 +6,7 @@
  * and "Apply / Update Report Values" button.
  */
 
+import './ReportUploadPanel.css';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useSimStore } from '../../store/simStore';
 import { useShallow } from 'zustand/react/shallow';

@@ -11,10 +11,28 @@
  * UI ONLY — reads/writes existing store state, no new logic.
  */
 
-import React, { useState } from 'react';
-import { useSimStore } from '../../store/simStore';
+import { useState } from 'react';
+import type { ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
+import { useSimStore } from '../../store/simStore';
 import type { PatientProfileData } from '../Dashboard/PatientProfilePanel';
+
+function ageFromRange(range: string): number {
+  if (range === '<40') return 35;
+  if (range === '40-49') return 45;
+  if (range === '50-59') return 55;
+  if (range === '60-69') return 65;
+  if (range === '70+') return 75;
+  return 50;
+}
+
+function ageToRange(age: number): string {
+  if (age < 40) return '<40';
+  if (age < 50) return '40-49';
+  if (age < 60) return '50-59';
+  if (age < 70) return '60-69';
+  return '70+';
+}
 
 // ── Chevron SVG ──────────────────────────────────────────────────────────────
 
@@ -47,11 +65,13 @@ function PillToggleGroup<T extends string>({
   onChange: (val: T) => void;
 }) {
   return (
-    <div className="pp-pill-group">
+    <div className="pp-pill-group" role="radiogroup">
       {options.map(opt => (
         <button
-          key={`${opt.value}-${opt.label}`}
+          key={opt.value}
           type="button"
+          role="radio"
+          aria-checked={value === opt.value}
           className={`pp-pill-btn${value === opt.value ? ' pp-pill-active' : ''}`}
           onClick={() => onChange(opt.value)}
         >
@@ -69,10 +89,12 @@ function YesNoToggle({
   label,
   checked,
   onChange,
+  disabled = false,
 }: {
   label: string;
   checked: boolean;
-  onChange: (val: boolean) => void;
+  onChange?: (val: boolean) => void;
+  disabled?: boolean;
 }) {
   return (
     <div className="pp-toggle-row">
@@ -81,8 +103,11 @@ function YesNoToggle({
         type="button"
         role="switch"
         aria-checked={checked}
+        aria-label={label}
+        disabled={disabled}
         className={`pp-toggle-switch${checked ? ' pp-toggle-on' : ''}`}
-        onClick={() => onChange(!checked)}
+        style={disabled ? { opacity: 0.6, cursor: 'default' } : undefined}
+        onClick={() => onChange?.(!checked)}
       >
         <span className="pp-toggle-knob" />
       </button>
@@ -94,17 +119,19 @@ function YesNoToggle({
 
 function CollapsibleSection({
   title,
+  className = '',
   isOpen,
   onToggle,
   children,
 }: {
   title: string;
+  className?: string;
   isOpen: boolean;
   onToggle: () => void;
-  children: React.ReactNode;
+  children: ReactNode;
 }) {
   return (
-    <div className={`pp-section${isOpen ? ' pp-section-open' : ''}`}>
+    <div className={`pp-section${className ? ` ${className}` : ''}${isOpen ? ' pp-section-open' : ''}`}>
       <button
         type="button"
         className="pp-section-header"
@@ -123,6 +150,29 @@ function CollapsibleSection({
   );
 }
 
+type Diet = NonNullable<PatientProfileData['diet']>;
+type Alcohol = NonNullable<PatientProfileData['alcohol']>;
+type StressLevel = NonNullable<PatientProfileData['stressLevel']>;
+
+const DIET_OPTIONS: { value: Diet; label: string }[] = [
+  { value: 'poor', label: 'Low' },
+  { value: 'moderate', label: 'Moderate' },
+  { value: 'good', label: 'High' },
+];
+
+const ALCOHOL_OPTIONS: { value: Alcohol; label: string }[] = [
+  { value: 'none', label: 'None' },
+  { value: 'light', label: 'Light' },
+  { value: 'moderate', label: 'Moderate' },
+  { value: 'heavy', label: 'Heavy' },
+];
+
+const STRESS_OPTIONS: { value: StressLevel; label: string }[] = [
+  { value: 'low', label: 'Low' },
+  { value: 'moderate', label: 'Moderate' },
+  { value: 'high', label: 'High' },
+];
+
 // ── Main Page Component ──────────────────────────────────────────────────────
 
 export function PatientProfilePage() {
@@ -136,8 +186,8 @@ export function PatientProfilePage() {
   const [openSections, setOpenSections] = useState({
     demographics: true,
     habits: true,
-    medicalHistory: false,
-    symptoms: false,
+    medicalHistory: true,
+    symptoms: true,
   });
 
   const toggleSection = (key: keyof typeof openSections) => {
@@ -148,7 +198,22 @@ export function PatientProfilePage() {
     field: K,
     value: PatientProfileData[K],
   ) => {
-    setPatientProfile({ [field]: value });
+    setPatientProfile({ [field]: value } as Partial<PatientProfileData>);
+  };
+
+  const diet: Diet = patientProfile.diet ?? 'moderate';
+  const alcohol: Alcohol = patientProfile.alcohol ?? 'none';
+  const stressLevel: StressLevel = patientProfile.stressLevel ?? 'low';
+
+  const syncDietAlcohol = (nextDiet: Diet, nextAlcohol: Alcohol) =>
+    nextDiet === 'poor' || nextAlcohol === 'heavy' ? 'high_risk' : 'balanced';
+
+  const handleDietChange = (value: Diet) => {
+    setPatientProfile({ diet: value, dietAlcohol: syncDietAlcohol(value, alcohol) });
+  };
+
+  const handleAlcoholChange = (value: Alcohol) => {
+    setPatientProfile({ alcohol: value, dietAlcohol: syncDietAlcohol(diet, value) });
   };
 
   // BMI calculation
@@ -156,41 +221,16 @@ export function PatientProfilePage() {
   const bmi = patientProfile.weight / (heightM * heightM);
   const bmiDisplay = isFinite(bmi) ? bmi.toFixed(1) : '—';
 
-  // Map existing store fields to the new UI shape
-  // Age as direct number (the store uses ageRange string, we display as number input)
-  const ageFromRange = (r: string): number => {
-    if (r === '<40') return 35;
-    if (r === '40-49') return 45;
-    if (r === '50-59') return 55;
-    if (r === '60-69') return 65;
-    if (r === '70+') return 75;
-    return 50;
-  };
-
-  const ageToRange = (age: number): string => {
-    if (age < 40) return '<40';
-    if (age < 50) return '40-49';
-    if (age < 60) return '50-59';
-    if (age < 70) return '60-69';
-    return '70+';
-  };
-
-  const [ageVal, setAgeVal] = useState(() => ageFromRange(patientProfile.ageRange));
+  const ageVal = patientProfile.age ?? ageFromRange(patientProfile.ageRange);
 
   const handleAgeChange = (val: number) => {
     const clamped = Math.max(18, Math.min(100, val));
-    setAgeVal(clamped);
-    update('ageRange', ageToRange(clamped));
+    setPatientProfile({ age: clamped, ageRange: ageToRange(clamped) });
   };
 
   return (
     <div className="pp-page">
       {/* Header */}
-      <div className="pp-page-header">
-        <h1 className="pp-page-title">PATIENT PROFILE</h1>
-        <p className="pp-page-subtitle">Sensor-independent input layer</p>
-      </div>
-
       {/* ── 1. Demographics ───────────────────────────────────────────── */}
       <CollapsibleSection
         title="DEMOGRAPHICS"
@@ -199,8 +239,9 @@ export function PatientProfilePage() {
       >
         {/* Name */}
         <div className="pp-field-row">
-          <label className="pp-field-label">NAME</label>
+          <label className="pp-field-label" htmlFor="pp-name">NAME</label>
           <input
+            id="pp-name"
             type="text"
             value={patientProfile.name ?? 'Patient'}
             onChange={e => update('name', e.target.value || 'Patient')}
@@ -211,8 +252,9 @@ export function PatientProfilePage() {
 
         {/* Age */}
         <div className="pp-field-row">
-          <label className="pp-field-label">AGE</label>
+          <label className="pp-field-label" htmlFor="pp-age">AGE</label>
           <input
+            id="pp-age"
             type="number"
             min={18}
             max={100}
@@ -223,7 +265,7 @@ export function PatientProfilePage() {
         </div>
 
         {/* Sex */}
-        <div className="pp-field-row">
+        <div className="pp-field-row pp-sex-row">
           <label className="pp-field-label">SEX</label>
           <PillToggleGroup
             options={[
@@ -237,8 +279,9 @@ export function PatientProfilePage() {
 
         {/* Height */}
         <div className="pp-field-row">
-          <label className="pp-field-label">HEIGHT (CM)</label>
+          <label className="pp-field-label" htmlFor="pp-height">HEIGHT (CM)</label>
           <input
+            id="pp-height"
             type="number"
             min={100}
             max={250}
@@ -250,8 +293,9 @@ export function PatientProfilePage() {
 
         {/* Weight */}
         <div className="pp-field-row">
-          <label className="pp-field-label">WEIGHT (KG)</label>
+          <label className="pp-field-label" htmlFor="pp-weight">WEIGHT (KG)</label>
           <input
+            id="pp-weight"
             type="number"
             min={30}
             max={250}
@@ -272,6 +316,7 @@ export function PatientProfilePage() {
       {/* ── 2. Habits & Lifestyle (INTERHEART-based) ──────────────────── */}
       <CollapsibleSection
         title="HABITS & LIFESTYLE"
+        className="pp-habits-section"
         isOpen={openSections.habits}
         onToggle={() => toggleSection('habits')}
       >
@@ -306,30 +351,13 @@ export function PatientProfilePage() {
         {/* Diet Quality */}
         <div className="pp-field-block">
           <label className="pp-field-label">DIET QUALITY</label>
-          <PillToggleGroup
-            options={[
-              { value: 'high_risk' as const, label: 'Low' },
-              { value: 'balanced' as const, label: 'Moderate' },
-              { value: 'balanced' as const, label: 'High' },
-            ]}
-            value={patientProfile.dietAlcohol}
-            onChange={v => update('dietAlcohol', v)}
-          />
+          <PillToggleGroup options={DIET_OPTIONS} value={diet} onChange={handleDietChange} />
         </div>
 
         {/* Alcohol */}
-        <div className="pp-field-block">
+        <div className="pp-field-block pp-alcohol-block">
           <label className="pp-field-label">ALCOHOL</label>
-          <PillToggleGroup
-            options={[
-              { value: 'balanced' as const, label: 'None' },
-              { value: 'balanced' as const, label: 'Light' },
-              { value: 'balanced' as const, label: 'Moderate' },
-              { value: 'high_risk' as const, label: 'Heavy' },
-            ]}
-            value={patientProfile.dietAlcohol}
-            onChange={v => update('dietAlcohol', v)}
-          />
+          <PillToggleGroup options={ALCOHOL_OPTIONS} value={alcohol} onChange={handleAlcoholChange} />
         </div>
       </CollapsibleSection>
 
@@ -355,15 +383,16 @@ export function PatientProfilePage() {
           onChange={v => update('familyHistoryCAD', v)}
         />
         <YesNoToggle
-          label="Abdominal Obesity"
-          checked={parseFloat(bmiDisplay) >= 25}
-          onChange={() => {/* derived from BMI — visual only */ }}
+          label="Abdominal Obesity (auto, BMI ≥ 25)"
+          checked={isFinite(bmi) && bmi >= 25}
+          disabled
         />
       </CollapsibleSection>
 
       {/* ── 4. Symptoms ────────────────────────────────────────────────── */}
       <CollapsibleSection
         title="SYMPTOMS"
+        className="pp-symptoms-section"
         isOpen={openSections.symptoms}
         onToggle={() => toggleSection('symptoms')}
       >
@@ -387,13 +416,9 @@ export function PatientProfilePage() {
         <div className="pp-field-block">
           <label className="pp-field-label">PSYCHOSOCIAL STRESS</label>
           <PillToggleGroup
-            options={[
-              { value: 'none' as const, label: 'Low' },
-              { value: 'atypical' as const, label: 'Moderate' },
-              { value: 'typical' as const, label: 'High' },
-            ]}
-            value={patientProfile.chestPain}
-            onChange={() => {/* Stress is visual-only mapping */ }}
+            options={STRESS_OPTIONS}
+            value={stressLevel}
+            onChange={value => update('stressLevel', value)}
           />
         </div>
       </CollapsibleSection>

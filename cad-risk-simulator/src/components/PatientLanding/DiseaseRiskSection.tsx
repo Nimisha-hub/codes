@@ -1,4 +1,3 @@
-import React from 'react';
 import { useSimStore } from '@/store/simStore';
 
 export function DiseaseRiskSection() {
@@ -19,50 +18,49 @@ export function DiseaseRiskSection() {
       id: 'cad',
       name: 'Coronary Artery Disease (CAD)',
       score: cadScore,
-      barColor: '#F59E0B', // Highlighted/Orange bar
-      textColor: '#D97706',
+      barColor: 'var(--risk-mod)',
+      textColor: 'var(--risk-mod)',
       isHighlighted: true,
     },
     {
       id: 'isc',
       name: 'Myocardial Ischemia',
       score: iscScore,
-      barColor: '#10B981', // Green bar
-      textColor: '#059669',
+      barColor: 'var(--risk-low)',
+      textColor: 'var(--risk-low)',
       isHighlighted: false,
     },
     {
       id: 'arr',
       name: 'Cardiac Arrhythmia',
       score: arrScore,
-      barColor: '#10B981', // Green bar
-      textColor: '#059669',
+      barColor: 'var(--risk-low)',
+      textColor: 'var(--risk-low)',
       isHighlighted: false,
     },
     {
       id: 'hhd',
       name: 'Hypertensive Heart Disease',
       score: hhdScore,
-      barColor: '#10B981', // Green bar
-      textColor: '#059669',
+      barColor: 'var(--risk-low)',
+      textColor: 'var(--risk-low)',
       isHighlighted: false,
     },
     {
       id: 'hf',
       name: 'Heart Failure',
       score: hfScore,
-      barColor: '#10B981', // Green bar
-      textColor: '#059669',
+      barColor: 'var(--risk-low)',
+      textColor: 'var(--risk-low)',
       isHighlighted: false,
     },
   ];
 
   return (
-    <div className="overview-card overview-disease-card" id="card-disease-risk">
-      {/* Header: Disease-Specific Risk | Subheader: SIMULATED MODEL */}
+    <section className="overview-card overview-disease-card" id="card-disease-risk" aria-labelledby="condition-estimates-title">
       <div className="overview-disease-header">
         <div className="overview-disease-title-group">
-          <h3 className="overview-disease-title">
+          <h3 className="overview-disease-title" id="condition-estimates-title">
             Disease-Specific Risk
           </h3>
           <span className="overview-disease-subheader">
@@ -71,13 +69,7 @@ export function DiseaseRiskSection() {
         </div>
       </div>
 
-      {/* Note */}
-      <p className="overview-disease-note">
-        Relative risk levels across specific cardiovascular conditions in the simulator.
-      </p>
-
-      {/* List of conditions with progress indicators/percentages */}
-      <div className="overview-disease-list">
+      <div className="overview-disease-list" aria-label="Simulated condition estimates">
         {conditions.map((cond) => (
           <div key={cond.id} className="overview-disease-item" id={`disease-item-${cond.id}`}>
             <div className="overview-disease-label-row">
@@ -105,6 +97,6 @@ export function DiseaseRiskSection() {
           </div>
         ))}
       </div>
-    </div>
+    </section>
   );
 }

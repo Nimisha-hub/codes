@@ -1,4 +1,3 @@
-import React from 'react';
 import { useSimStore } from '@/store/simStore';
 import { Heart, Stethoscope, Activity, Droplet, Tag, Star } from 'lucide-react';
 
@@ -86,11 +85,13 @@ export function CardiovascularMetricsHierarchy() {
   ];
 
   return (
-    <section className="overview-vitals-section" aria-label="Current Vital Signs">
+    <section className="overview-vitals-section" aria-labelledby="vitals-heading">
+      <div className="overview-section-header-compact">
+        <h3 className="overview-section-subtext" id="vitals-heading">Current readings</h3>
+      </div>
       <div className="overview-vitals-grid">
         {vitals.map((v) => (
           <div key={v.id} className="overview-card overview-vital-card" id={`card-vital-${v.id}`}>
-            {/* Top row: Icon + Name, and "CURRENT" badge */}
             <div className="overview-vital-card-header">
               <div className="overview-vital-title-group">
                 <div className="overview-vital-icon-box">
@@ -98,7 +99,6 @@ export function CardiovascularMetricsHierarchy() {
                 </div>
                 <span className="overview-vital-name">{v.name}</span>
               </div>
-              <span className="overview-vital-current-badge">CURRENT</span>
             </div>
 
             {/* Value + Unit Row */}

@@ -1,75 +1,89 @@
-import React from 'react';
 import { useSimStore } from '@/store/simStore';
-import { CAD_BANDS } from '@/ml/cadModel';
 import {
   ResponsiveContainer,
-  LineChart,
+  AreaChart,
+  Area,
   Line,
   XAxis,
   YAxis,
   Tooltip,
   CartesianGrid,
-  ReferenceLine,
 } from 'recharts';
+import { TrendingUp } from 'lucide-react';
 
 export function RiskTrendSection() {
   const riskResult = useSimStore((s) => s.riskResult);
-  const activeProfile = useSimStore((s) => s.activeProfile);
-  const uploadedReport = useSimStore((s) => s.uploadedReport);
-  const hasAppliedReport = uploadedReport?.status === 'applied';
-  const isCustomScenario = (activeProfile && activeProfile.category !== 'healthy') || hasAppliedReport;
+  const riskTrend = useSimStore((s) => s.riskTrend);
 
-  // current chance of CAD from the trained model (no more fixed 19% for healthy presets)
+  // current chance of CAD from the trained model
   const currentScore = Math.max(0, Math.min(100, Math.round(riskResult?.score ?? 0)));
 
-  // Day-wise 7-Day Historical Data
-  const chartData = [
-    { day: 'Day 1', score: Math.max(1, currentScore - 1) },
-    { day: 'Day 2', score: currentScore },
-    { day: 'Day 3', score: Math.max(1, currentScore - 1) },
-    { day: 'Day 4', score: Math.min(99, currentScore + 1) },
-    { day: 'Day 5', score: currentScore },
-    { day: 'Day 6', score: currentScore },
-    { day: 'Day 7', score: currentScore },
-  ];
+  // The store records the score when it changes, across scenarios. Show the current patient's
+  // (scenario's) last seven readings when there are at least two; until then an illustrative chart.
+  const currentScenario = riskTrend[riskTrend.length - 1]?.scenarioId;
+  const recorded = riskTrend.filter((p) => p.scenarioId === currentScenario).slice(-7);
+  const hasHistory = recorded.length >= 2;
+  const peak = hasHistory ? Math.max(...recorded.map((p) => p.score)) : currentScore;
+  const yAxisMax = Math.max(currentScore, peak) > 45 ? 100 : 50;
+  const dayOffsets = [-2, 0, -2, 3, 0, 4, 5];
+  const timeLabel = (t: number) =>
+    new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+
+  const chartData = hasHistory
+    ? recorded.map((p) => ({ day: timeLabel(p.t), score: Math.round(p.score) }))
+    : dayOffsets.map((offset, index) => ({
+        day: `Day ${index + 1}`,
+        score: Math.max(0, Math.min(yAxisMax, currentScore + offset)),
+      }));
 
   return (
-    <div className="overview-card overview-trend-card" id="card-risk-trend">
-      {/* Header: 7-Day Risk Trend | Subheader: HISTORICAL DATA */}
+    <section className="overview-card overview-trend-card" id="card-risk-trend" aria-labelledby="risk-trend-title">
       <div className="overview-trend-header">
         <div className="overview-trend-title-group">
-          <h3 className="overview-trend-title">
-            7-Day Risk Trend
+          <h3 className="overview-trend-title" id="risk-trend-title">
+            <TrendingUp aria-hidden="true" />
+            {hasHistory ? 'Recent Risk Trend' : '7-Day Risk Trend'}
           </h3>
-          <span className="overview-trend-subheader">
-            HISTORICAL DATA
-          </span>
+          <span className="overview-trend-subheader">{hasHistory ? 'Recorded readings' : 'Simulated Data'}</span>
         </div>
       </div>
 
-      {/* Day-Wise Chart Visual */}
-      <div className="overview-trend-chart-container">
-        <ResponsiveContainer width="100%" height={180}>
-          <LineChart data={chartData} margin={{ top: 15, right: 15, left: -20, bottom: 5 }}>
-            <CartesianGrid stroke="#F1F5F9" vertical={false} strokeDasharray="3 3" />
-            <ReferenceLine y={CAD_BANDS.moderate * 100} stroke="#E2E8F0" strokeDasharray="3 3" />
-            <ReferenceLine y={CAD_BANDS.high * 100} stroke="#E2E8F0" strokeDasharray="3 3" />
+      <div
+        className="overview-trend-chart-container"
+        role="img"
+        aria-label={
+          hasHistory
+            ? 'Chance of CAD at the last recorded readings'
+            : 'Illustrative seven-day risk estimate; daily historical measurements are not available'
+        }
+      >
+        <ResponsiveContainer width="100%" height={84}>
+          <AreaChart data={chartData} margin={{ top: 4, right: 5, left: 0, bottom: 0 }}>
+            <defs>
+              <linearGradient id="risk-trend-area" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="var(--brand-accent)" stopOpacity={0.2} />
+                <stop offset="100%" stopColor="var(--brand-accent)" stopOpacity={0.02} />
+              </linearGradient>
+            </defs>
+            <CartesianGrid stroke="var(--line-soft)" vertical={false} />
 
             <XAxis
               dataKey="day"
-              stroke="#94A3B8"
-              fontSize={11}
+              stroke="var(--t4)"
+              fontSize={10}
               tickLine={false}
-              axisLine={{ stroke: '#E2E8F0' }}
+              axisLine={{ stroke: 'var(--line)' }}
             />
 
             <YAxis
-              domain={[0, 100]}
-              stroke="#94A3B8"
-              fontSize={11}
+              domain={[0, yAxisMax]}
+              ticks={yAxisMax === 50 ? [0, 25, 50] : [0, 50, 100]}
+              tickFormatter={(value: number) => `${value}%`}
+              width={36}
+              stroke="var(--t4)"
+              fontSize={10}
               tickLine={false}
-              axisLine={{ stroke: '#E2E8F0' }}
-              ticks={[0, 25, 50, 75, 100]}
+              axisLine={{ stroke: 'var(--line)' }}
             />
 
             <Tooltip
@@ -91,27 +105,26 @@ export function RiskTrendSection() {
               }}
             />
 
+            <Area
+              type="monotone"
+              dataKey="score"
+              stroke="none"
+              fill="url(#risk-trend-area)"
+              isAnimationActive={false}
+            />
+
             <Line
               type="monotone"
               dataKey="score"
-              stroke="#1B6FEB"
-              strokeWidth={2.5}
-              dot={{ r: 4, fill: '#1B6FEB', stroke: '#FFFFFF', strokeWidth: 2 }}
-              activeDot={{ r: 6, fill: '#1B6FEB', stroke: '#FFFFFF', strokeWidth: 2 }}
+              stroke="var(--brand-accent)"
+              strokeWidth={2.25}
+              dot={{ r: 3, fill: 'var(--surface)', stroke: 'var(--brand-accent)', strokeWidth: 2 }}
+              activeDot={{ r: 5, fill: 'var(--surface)', stroke: 'var(--brand-accent)', strokeWidth: 2 }}
+              isAnimationActive={false}
             />
-          </LineChart>
+          </AreaChart>
         </ResponsiveContainer>
       </div>
-
-      {/* Footer text: What does this show? */}
-      <div className="overview-trend-footer-explanation">
-        <span className="overview-trend-footer-heading">
-          What does this show?
-        </span>
-        <p className="overview-trend-footer-desc">
-          This shows how the simulated cardiovascular risk has changed over the last 7 days.
-        </p>
-      </div>
-    </div>
+    </section>
   );
 }

@@ -142,6 +142,11 @@ check(Math.abs(st.diseaseSubScores.atherosclerosis - expectedAthero) < 1e-9, 'ed
 st.applyProfile(SCENARIO_PRESETS[0].id);
 st = useSimStore.getState();
 check(st.apoA1 === null && st.reportedApoBRatio === null, 'loading a preset clears the report ApoA1 and ratio', `apoA1 ${st.apoA1}, ratio ${st.reportedApoBRatio}`);
+check(
+  st.uploadedReport === null && st.hsCRP === 0 && st.hba1c === 0 && st.stenosisSeverity === 'none' && st.plaqueType === 'none',
+  'loading a preset clears the report itself and its hs-CRP, HbA1c and CT values',
+  `report ${st.uploadedReport ? 'kept' : 'cleared'}, hsCRP ${st.hsCRP}, hba1c ${st.hba1c}, stenosis ${st.stenosisSeverity}, plaque ${st.plaqueType}`,
+);
 
 if (process.argv.includes('--ocr')) {
   const png = readFileSync(path.join(dir, 'full_test_report_scanned.png'));

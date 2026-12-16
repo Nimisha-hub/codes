@@ -1,0 +1,324 @@
+/**
+ * Manual entry panel (ReportUpload/ReportUploadPanel.tsx).
+ * Moved here from the old dashboard stylesheet when the dashboard switched to the
+ * patient overview design. The panel opens inside .overview-page, so the old design
+ * tokens it uses are mapped onto the overview's light/dark tokens below.
+ */
+.report-panel,
+.report-panel-backdrop {
+  --text-primary: var(--t1);
+  --text-secondary: var(--t3);
+  --text-tertiary: var(--t4);
+  --border: var(--line);
+  --accent: var(--brand-accent);
+  --surface-alt: var(--surface-2);
+  --success: var(--risk-low);
+  --font-sans: var(--font-ui);
+}
+
+.report-status-strip-panel {
+  margin-top: 8px;
+  padding: 6px 10px;
+  font-size: 10px;
+  color: var(--t2);
+  font-family: var(--font-mono);
+  letter-spacing: 0.02em;
+  background: var(--surface);
+  border-radius: 4px;
+  border: 1px solid var(--border);
+}
+.report-analyzing {
+  animation: report-pulse 1.2s ease-in-out infinite;
+}
+.report-panel-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.5);
+  z-index: 999;
+  backdrop-filter: blur(2px);
+  animation: report-backdrop-in 0.2s ease;
+}
+.report-panel {
+  position: fixed;
+  top: 0;
+  right: 0;
+  width: 380px;
+  height: 100vh;
+  background: var(--bg);
+  border-left: 1px solid var(--border);
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  transform: translateX(100%);
+  transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.report-panel-open {
+  transform: translateX(0);
+}
+@media (max-width: 480px) {
+  .report-panel {
+    width: 100%;
+  }
+}
+.report-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+.report-panel-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--t1);
+  letter-spacing: 0.02em;
+  margin: 0;
+}
+.report-panel-close {
+  background: none;
+  border: none;
+  color: var(--t2);
+  cursor: pointer;
+  padding: 4px;
+  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: color 0.15s, background 0.15s;
+}
+.report-panel-close:hover {
+  color: var(--t1);
+  background: var(--surface-alt);
+}
+.report-panel-preview {
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+.report-preview-img {
+  width: 100%;
+  max-height: 160px;
+  object-fit: contain;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+.report-preview-pdf {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  background: var(--surface);
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  color: var(--t2);
+  font-size: 12px;
+  font-family: var(--font-mono);
+}
+.report-panel-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 12px 16px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+.report-panel-footer {
+  padding: 12px 16px;
+  border-top: 1px solid var(--border);
+  flex-shrink: 0;
+}
+.report-apply-btn {
+  width: 100%;
+  height: 44px;
+  background: var(--accent);
+  border: none;
+  border-radius: 8px;
+  color: var(--t1);
+  font-size: 13px;
+  font-weight: 600;
+  font-family: var(--font-sans);
+  cursor: pointer;
+  transition: background 0.2s ease, opacity 0.2s;
+}
+.report-apply-btn:hover {
+  background: #5AABFF;
+}
+.report-apply-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.rp-section-header {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--t2);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-family: var(--font-mono);
+  margin-top: 16px;
+  margin-bottom: 8px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--border);
+}
+.rp-section-header:first-child {
+  margin-top: 0;
+}
+.rp-field {
+  margin-bottom: 10px;
+}
+.rp-field-label {
+  display: block;
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--t2);
+  letter-spacing: 0.04em;
+  margin-bottom: 4px;
+  font-family: var(--font-sans);
+}
+.rp-field-input-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.rp-field-slider-wrap {
+  flex: 1;
+  position: relative;
+  height: 18px;
+  display: flex;
+  align-items: center;
+}
+.rp-field-slider-track {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: var(--surface-alt);
+  border-radius: 2px;
+  transform: translateY(-50%);
+  overflow: hidden;
+  pointer-events: none;
+}
+.rp-field-slider-fill {
+  height: 100%;
+  background: var(--accent);
+  border-radius: 2px;
+  transition: width 0.08s linear;
+}
+.rp-field-slider {
+  width: 100%;
+  height: 18px;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+  position: relative;
+  z-index: 1;
+}
+.rp-field-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: none;
+  cursor: pointer;
+}
+.rp-field-slider::-moz-range-thumb {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: none;
+  cursor: pointer;
+}
+.rp-field-slider::-webkit-slider-runnable-track {
+  background: transparent;
+}
+.rp-field-slider::-moz-range-track {
+  background: transparent;
+}
+.rp-field-num-wrap {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+}
+.rp-field-num-input {
+  width: 56px;
+  height: 24px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--t1);
+  font-size: 11px;
+  font-family: var(--font-mono);
+  text-align: center;
+  padding: 0 4px;
+  transition: border-color 0.15s;
+}
+.rp-field-num-input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+.rp-field-num-input::placeholder {
+  color: var(--t3);
+}
+.rp-field-num-input::-webkit-inner-spin-button,
+.rp-field-num-input::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+.rp-field-num-input {
+  -moz-appearance: textfield;
+}
+.rp-field-unit {
+  font-size: 9px;
+  color: var(--t3);
+  font-family: var(--font-mono);
+  min-width: 24px;
+}
+.rp-field-select {
+  width: 100%;
+  height: 30px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--t1);
+  font-size: 11px;
+  font-family: var(--font-sans);
+  padding: 0 8px;
+  cursor: pointer;
+  transition: border-color 0.15s;
+}
+.rp-field-select:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+.rp-field-multi-select {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+@keyframes report-pulse {
+
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  50% {
+    opacity: 0.4;
+  }
+}
+@keyframes report-backdrop-in {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
