@@ -1,33 +1,35 @@
-import { useRef } from 'react';
+import { useMemo, useRef } from 'react';
 import { ArrowUpRight, HeartPulse } from 'lucide-react';
-import { useSimStore } from '@/store/simStore';
+import { useReportView } from '@/features/reportView';
+import { animAt, buildProgression } from '../HeartVisualization/lib/progression';
 import EcgStrip from '../HeartVisualization/EcgStrip';
 import HeartScene from '../HeartVisualization/HeartScene';
 
-const BASELINE_LEVEL = {
-  stenosis: 0,
-  plaque: false,
-  tint: 0,
-  occlusion: 0,
-  infarct: 0,
-  arrest: 0,
-  hrFactor: 1,
-  ecg: { st: 0, t: 1, amp: 1 },
-};
+/** Animation pace when the report gives no heart rate (not shown as a reading) */
+const DEFAULT_ANIMATION_HR = 70;
 
 interface HeartOverviewModuleProps {
   onOpenFullView: () => void;
 }
 
 export function HeartOverviewModule({ onOpenFullView }: HeartOverviewModuleProps) {
-  const heartRate = useSimStore((state) => state.params.heartRate);
-  const stenosisSeverity = useSimStore((state) => state.stenosisSeverity);
-  const uploadedReport = useSimStore((state) => state.uploadedReport);
+  // The stage follows the report (features/reportView → the 3D heart's own progression):
+  // CT narrowing or calcium score first, else the model's estimate, else report risk factors.
+  const { fields, heartInputs } = useReportView();
+  const anim = useMemo(() => animAt(buildProgression(heartInputs).current), [heartInputs]);
+  const heartRate = fields.heartRate ?? DEFAULT_ANIMATION_HR;
   const sync = useRef({ cycles: 0, phase: 0, beat: 0, atrial: 0, stenosis: 0 });
-  const stenosisGrade =
-    uploadedReport?.status === 'applied'
-      ? uploadedReport.extractedFields?.stenosisSeverity ?? 'none'
-      : stenosisSeverity;
+  const level = {
+    stenosis: anim.stenosis,
+    plaque: anim.plaque,
+    tint: anim.tint,
+    occlusion: anim.occlusion,
+    infarct: anim.infarct,
+    arrest: anim.arrest,
+    hrFactor: anim.hrFactor,
+    ecg: anim.ecg,
+  };
+  const STENOSIS_LABEL: Record<string, string> = { none: 'None', '<50%': 'Under 50%', '50-70%': '50–69%', '>70%': '70% or more' };
 
   return (
     <section className="overview-heart-card heart-visualization" aria-labelledby="overview-heart-title">
@@ -54,7 +56,7 @@ export function HeartOverviewModule({ onOpenFullView }: HeartOverviewModuleProps
 
       <div className="overview-heart-stage" aria-label="Interactive 3D heart model">
         <HeartScene
-          levelConfig={BASELINE_LEVEL}
+          levelConfig={level}
           stop="heart"
           heartRate={heartRate}
           miConfirmed={false}
@@ -65,12 +67,16 @@ export function HeartOverviewModule({ onOpenFullView }: HeartOverviewModuleProps
 
       <div className="overview-heart-readings">
         <div>
-          <span>Heart rate</span>
-          <strong>{Math.round(heartRate)} <small>bpm</small></strong>
+          <span>Stage</span>
+          <strong>{anim.stageName}</strong>
         </div>
         <div>
-          <span>Stenosis grade</span>
-          <strong>{stenosisGrade === 'none' ? 'None recorded' : stenosisGrade}</strong>
+          <span>Narrowing in report</span>
+          <strong>{fields.stenosisSeverity ? STENOSIS_LABEL[fields.stenosisSeverity] : 'Not in report'}</strong>
+        </div>
+        <div>
+          <span>Heart rate</span>
+          <strong>{fields.heartRate !== undefined ? <>{Math.round(fields.heartRate)} <small>bpm</small></> : 'Not in report'}</strong>
         </div>
       </div>
 

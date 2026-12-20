@@ -1,42 +1,17 @@
 import { useSimStore } from '@/store/simStore';
+import { useReportView } from '@/features/reportView';
 
 export type RiskLevel = 'low' | 'moderate' | 'high';
 
 export function usePatientScenarioStatus() {
-  const activeProfile = useSimStore((s) => s.activeProfile);
-  const selectedCategory = useSimStore((s) => s.selectedCategory);
+  // Report values only (features/reportView): no demo scenario names or simulated risk.
   const uploadedReport = useSimStore((s) => s.uploadedReport);
-  const uploadedReports = useSimStore((s) => s.uploadedReports);
-  const riskResult = useSimStore((s) => s.riskResult);
-
-  let scenarioName = 'Healthy — Baseline';
-  let isHealthy = true;
-
-  if (uploadedReport?.status === 'applied') {
-    if (uploadedReports && uploadedReports.length > 1) {
-      scenarioName = `${uploadedReports.length} Reports Applied`;
-    } else {
-      scenarioName = 'Report Applied';
-    }
-    isHealthy = (riskResult?.band ?? 'Low') === 'Low';
-  } else if (activeProfile) {
-    scenarioName = activeProfile.name;
-    isHealthy = activeProfile.category === 'healthy';
-  } else if (selectedCategory === 'cad') {
-    scenarioName = 'CAD / Cardiac Concern';
-    isHealthy = false;
-  } else if (selectedCategory === 'cvd') {
-    scenarioName = 'Cardiovascular Concern';
-    isHealthy = false;
-  }
-
-  const riskLevel: RiskLevel = isHealthy
-    ? 'low'
-    : riskResult?.band === 'High'
-      ? 'high'
-      : 'moderate';
-
-  return { scenarioName, riskLevel, uploadedReport };
+  const { applied, reportCount, headline } = useReportView();
+  const scenarioName = !applied ? 'No report yet' : reportCount > 1 ? `${reportCount} reports applied` : 'Report applied';
+  const band = headline.kind === 'model' || headline.kind === 'imaging' || headline.kind === 'known-disease' ? headline.band : undefined;
+  const riskLevel: RiskLevel | null = band === 'High' ? 'high' : band === 'Moderate' ? 'moderate' : band === 'Low' ? 'low' : null;
+  const riskLabel = band ? `${band} Risk` : applied ? 'No result' : 'No report';
+  return { scenarioName, riskLevel, riskLabel, uploadedReport };
 }
 
 interface PatientHeroScenarioProps {
@@ -44,28 +19,18 @@ interface PatientHeroScenarioProps {
 }
 
 export function PatientHeroScenario({ showScenario = true }: PatientHeroScenarioProps) {
-  const patientProfile = useSimStore((s) => s.patientProfile);
-  const { scenarioName, riskLevel, uploadedReport } = usePatientScenarioStatus();
+  const { scenarioName, riskLevel } = usePatientScenarioStatus();
+  const { fields } = useReportView();
+  // the anonymous ID given on submit; the report's own name and ID are removed
   const patientId =
-    uploadedReport?.patientId
-      ? uploadedReport.patientId
-      : uploadedReport?.patientName && uploadedReport.patientName.startsWith('P-')
-        ? uploadedReport.patientName
-        : typeof window !== 'undefined' && window.sessionStorage?.getItem('arohan_patient_id')
-          ? window.sessionStorage.getItem('arohan_patient_id')!
-          : 'PT-001';
-  const ageDisplay = patientProfile.ageRange || '40-49';
-  const genderDisplay =
-    patientProfile.sex === 'male'
-      ? 'Male'
-      : patientProfile.sex === 'female'
-        ? 'Female'
-        : 'Male';
-  const riskToken = riskLevel === 'moderate' ? 'mod' : riskLevel;
-  const dotColor = `var(--risk-${riskToken})`;
-  const pillBg = `var(--risk-${riskToken}-bg)`;
-  const pillBorder = `var(--risk-${riskToken}-border)`;
-  const pillColor = `var(--risk-${riskToken})`;
+    (typeof window !== 'undefined' && window.sessionStorage?.getItem('arohan_patient_id')) || 'Not assigned';
+  const ageDisplay = fields.age !== undefined ? `${fields.age} years` : 'Not in report';
+  const genderDisplay = fields.sex === 'male' ? 'Male' : fields.sex === 'female' ? 'Female' : 'Not in report';
+  const riskToken = riskLevel === 'moderate' ? 'mod' : riskLevel ?? 'low';
+  const dotColor = riskLevel ? `var(--risk-${riskToken})` : 'var(--t3)';
+  const pillBg = riskLevel ? `var(--risk-${riskToken}-bg)` : 'var(--surface-2)';
+  const pillBorder = riskLevel ? `var(--risk-${riskToken}-border)` : 'var(--line)';
+  const pillColor = riskLevel ? `var(--risk-${riskToken})` : 'var(--t2)';
 
   return (
     <section className="overview-patient-strip" aria-label="Patient and scenario summary">
@@ -92,7 +57,7 @@ export function PatientHeroScenario({ showScenario = true }: PatientHeroScenario
 
       {showScenario && (
         <div className="overview-patient-strip-right">
-          <span className="overview-scenario-eyebrow-text">CURRENT SCENARIO:</span>
+          <span className="overview-scenario-eyebrow-text">SOURCE:</span>
           <div
             className="overview-scenario-pill"
             style={{

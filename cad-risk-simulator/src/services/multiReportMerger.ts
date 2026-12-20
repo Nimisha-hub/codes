@@ -44,6 +44,11 @@ export const FIELD_LABELS: Record<keyof ReportFields, { label: string; defaultUn
   age: { label: 'Age', defaultUnit: 'years' },
   sex: { label: 'Biological Sex' },
   priorCVD: { label: 'Known Heart Disease' },
+  hypertension: { label: 'High Blood Pressure (history)' },
+  diabetes: { label: 'Diabetes (history)' },
+  smoking: { label: 'Smoking' },
+  familyHistoryCAD: { label: 'Family History of Heart Disease' },
+  chestPain: { label: 'Chest Pain' },
 };
 
 export interface ProcessedReportInput {

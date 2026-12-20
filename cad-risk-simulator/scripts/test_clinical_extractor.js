@@ -282,6 +282,25 @@ async function runTests() {
   assertEqual('valve finding listed', parseClinicalText('Moderate aortic stenosis. Mild MR.').unmappedFields.includes('Heart Valve Findings'), true);
   assertEqual('heart findings listed as not used', ['Ejection Fraction (LVEF)', 'Wall Motion', 'Stress Test (TMT) Result', 'ECG ST / T / Q-wave Changes'].every((n) => unmapped.includes(n)), true);
 
+  // ── TEST 9: patient history stated in a report ─────────────────────────────────
+  // Risk-model inputs; a report that doesn't state them leaves them out (the dashboard says
+  // "not in your report" and the model counts no). Interpretation tables never count.
+  console.log('\n--- Test 9: Patient history ---');
+  const H = (t) => {
+    const f = parseClinicalText(t).fields;
+    return ['hypertension', 'diabetes', 'smoking', 'familyHistoryCAD', 'chestPain'].filter((k) => f[k] !== undefined).map((k) => `${k}=${f[k]}`).join(' ');
+  };
+  assertEqual('narrative K/C/O', H('Clinical history: K/C/O type 2 diabetes mellitus and hypertension since 6 years. Current smoker.'), 'hypertension=true diabetes=true smoking=current');
+  assertEqual('labelled yes/no', H('Hypertension: Yes\nDiabetes: No\nSmoking: Never\nFamily history of CAD: Positive\nChest pain: Typical'), 'hypertension=true diabetes=false smoking=never familyHistoryCAD=true chestPain=typical');
+  assertEqual('stated no', H('Non-smoker, non-diabetic, normotensive. No family history of heart disease.'), 'hypertension=false diabetes=false smoking=never familyHistoryCAD=false');
+  assertEqual('symptoms and relatives', H('Complaints of exertional chest pain for 2 months. Ex-smoker. Father had a heart attack at 52.'), 'smoking=former familyHistoryCAD=true chestPain=typical');
+  assertEqual('atypical pain, on metformin', H('Atypical chest pain. On metformin.'), 'diabetes=true chestPain=atypical');
+  assertEqual('family history not significant', H('Family history: Not significant'), 'familyHistoryCAD=false');
+  assertEqual('glucose interpretation table is not history', H('Interpretation: Normal: < 100 mg/dL; Prediabetes: 100 - 125; Diabetes: >= 126 mg/dL'), '');
+  assertEqual('HbA1c table is not history', H('HbA1c 5.6 %\nNon-diabetic: < 5.7 %\nPre-diabetic: 5.7 - 6.4 %\nDiabetic: 6.5 % and above'), '');
+  assertEqual('BP stage table is not history', H('Stage 1 hypertension: 130-139 / 80-89 mmHg. Hypertensive crisis: > 180/120'), '');
+  assertEqual('echo wording is not history', H('Hypertensive heart disease ruled out on echo.'), '');
+
   console.log(`\n===========================================`);
   console.log(`TOTAL PASSED: ${passed}`);
   console.log(`TOTAL FAILED: ${failed}`);

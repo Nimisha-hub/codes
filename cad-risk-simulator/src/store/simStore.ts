@@ -229,6 +229,12 @@ export interface ReportFields {
   sex?: 'male' | 'female';
   /** the report shows known heart disease: an old heart attack, or a past stent / bypass */
   priorCVD?: boolean;
+  /** history the report states (undefined = the report doesn't say) */
+  hypertension?: boolean;
+  diabetes?: boolean;
+  smoking?: 'current' | 'former' | 'never';
+  familyHistoryCAD?: boolean;
+  chestPain?: 'typical' | 'atypical' | 'none';
 }
 
 /** Measurements the CAD model uses that the dashboard otherwise holds demo values for. */
@@ -1101,6 +1107,27 @@ export const useSimStore = create<SimState>((set, get) => ({
     if (fields.age !== undefined) profilePatch.ageRange = ageToRange(fields.age);
     if (fields.sex) profilePatch.sex = fields.sex;
     if (fields.priorCVD) profilePatch.priorCVD = true;
+    // History: the report's statement, else "no". A whole report replaces the demo patient's
+    // answers, so nothing the report doesn't say is carried over (the dashboard shows these
+    // as "not in your report").
+    if (!partial) {
+      profilePatch.priorCVD = fields.priorCVD ?? false;
+      profilePatch.hypertensionHistory = fields.hypertension ?? false;
+      profilePatch.diabetes = fields.diabetes ?? false;
+      profilePatch.smoking = fields.smoking ?? 'never';
+      profilePatch.familyHistoryCAD = fields.familyHistoryCAD ?? false;
+      profilePatch.chestPain = fields.chestPain ?? 'none';
+      profilePatch.statinTherapy = false;
+      profilePatch.dyspnea = false;
+      profilePatch.fatigue = false;
+      profilePatch.palpitations = false;
+    } else {
+      if (fields.hypertension !== undefined) profilePatch.hypertensionHistory = fields.hypertension;
+      if (fields.diabetes !== undefined) profilePatch.diabetes = fields.diabetes;
+      if (fields.smoking !== undefined) profilePatch.smoking = fields.smoking;
+      if (fields.familyHistoryCAD !== undefined) profilePatch.familyHistoryCAD = fields.familyHistoryCAD;
+      if (fields.chestPain !== undefined) profilePatch.chestPain = fields.chestPain;
+    }
     if (fields.bmi !== undefined) {
       const heightM = (s.patientProfile.height || 170) / 100;
       profilePatch.weight = Math.round(fields.bmi * heightM * heightM);
