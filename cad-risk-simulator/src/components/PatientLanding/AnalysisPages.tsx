@@ -653,54 +653,59 @@ export function HistoryPreview({ entries }: { entries: VisitHistoryEntry[] }) {
   );
 }
 
-type InfoTab = 'overview' | 'parameters' | 'scoring' | 'fusion';
+type InfoTab = 'overview' | 'parameters' | 'scoring' | 'privacy';
 
 const infoTabs: { id: InfoTab; label: string }[] = [
   { id: 'overview', label: 'Overview' },
-  { id: 'parameters', label: 'Parameters' },
-  { id: 'scoring', label: 'Scoring model' },
-  { id: 'fusion', label: 'Sensor fusion' },
+  { id: 'parameters', label: 'What is read' },
+  { id: 'scoring', label: 'Risk model' },
+  { id: 'privacy', label: 'Your data' },
 ];
 
 export function InfoPreview() {
   const [activeTab, setActiveTab] = useState<InfoTab>('overview');
   const tabContent: Record<InfoTab, { title: string; description: string; points: string[] }> = {
     overview: {
-      title: 'About the simulator',
-      description: 'A browser-based demonstration that combines simulated sensors, patient context and optional report values.',
+      title: 'About Arohan',
+      description: 'A research prototype that reads your uploaded medical reports and estimates your coronary artery disease risk.',
       points: [
-        'Use scenarios to explore different simulated physiological states.',
-        'Edit the patient profile and laboratory inputs to see dependent outputs update.',
-        'Treat every score and model output as an educational estimate, not medical advice.',
+        'Everything on the dashboard comes from the reports you upload; nothing is filled in from examples or simulations.',
+        'Where your report lacks a value the risk model needs, the dashboard says so and shows what it assumed.',
+        'The 3D heart is an illustration of the stage your report points to, not an image of your heart.',
+        'Results are research estimates, not a diagnosis or medical advice. Discuss them with a doctor.',
       ],
     },
     parameters: {
-      title: 'Signals and inputs',
-      description: 'The current view is assembled from the data already held in the simulator store.',
+      title: 'What is read from a report',
+      description: 'Text PDFs, photos and scans of reports (photos are read by text recognition in your browser).',
       points: [
-        'ECG and PPG: heart rate, rhythm, HRV and waveform-derived features.',
-        'Blood pressure and stress: simulated readings used by the risk pipeline.',
-        'Laboratory and imaging: manually entered values such as lipids, FAI and CAC.',
+        'Blood tests: cholesterol (total, LDL, HDL, VLDL), triglycerides, ApoB, ApoA1, Lp(a), fasting and post-meal glucose, HbA1c, hs-CRP.',
+        'Vitals: blood pressure, heart rate, BMI; age and sex.',
+        'Heart tests: calcium score, coronary narrowing and plaque from CT or angiogram reports, FAI; an old heart attack, stent or bypass.',
+        'History, when the report states it: high blood pressure, diabetes, smoking, family history of heart disease, chest pain.',
+        'Other findings (ejection fraction, wall motion, stress test results, ECG changes) are listed as found but not used.',
+        'A CT or MRI picture without a written report cannot be read. A very unclear photo: values that may be misread are left out, and you are asked for a clearer photo or the PDF.',
       ],
     },
     scoring: {
-      title: 'Risk score interpretation',
-      description: 'The main score is the chance of coronary artery disease from a trained model; the rule-based 0–100 score is kept as a breakdown.',
+      title: 'Risk model',
+      description: 'The chance of coronary artery disease (50% or more narrowing of a coronary artery), from a trained model.',
       points: [
-        `Trained model: logistic regression on ${CAD_MODEL_INFO.patients} patients referred for angiography (${CAD_MODEL_INFO.dataset}); CAD means 50%+ narrowing of a coronary artery. Held-out ROC-AUC ${CAD_MODEL_INFO.heldoutAuroc.toFixed(2)} on ${CAD_MODEL_INFO.heldoutN} patients.`,
-        'It uses age, sex, systolic blood pressure, heart rate, hypertension, diabetes, family history, smoking, triglycerides, fasting glucose and typical chest pain.',
+        `Logistic regression trained on ${CAD_MODEL_INFO.patients} patients referred for angiography (${CAD_MODEL_INFO.dataset}). Held-out ROC-AUC ${CAD_MODEL_INFO.heldoutAuroc.toFixed(2)} on ${CAD_MODEL_INFO.heldoutN} patients.`,
+        'It uses age, sex, systolic blood pressure, heart rate, high blood pressure, diabetes, family history, smoking, triglycerides, fasting glucose and typical chest pain.',
         'Bands: under 20% Low, 20–49% Moderate, 50% or more High. Trained on a cath-lab population, so it reads higher than for the general population.',
-        'The rule-based score (0–100, self-defined INTERHEART-referenced weights) is shown on the Risk Engine page for reference.',
-        'Neither is a validated clinical assessment; they should not guide treatment decisions.',
+        'If your report already shows 50%+ narrowing or known heart disease, that finding is shown instead of an estimate.',
+        'It needs your age, and fills at most 3 missing values with typical ones; history your report does not mention counts as no.',
+        'Not a validated clinical assessment; it should not guide treatment decisions.',
       ],
     },
-    fusion: {
-      title: 'Sensor fusion',
-      description: 'The fusion layer brings together readings from separate simulated sources.',
+    privacy: {
+      title: 'Your data',
+      description: 'Reports are read in your browser, and your consent is asked before any upload.',
       points: [
-        'ECG features and optical pulse signals contribute complementary measurements.',
-        'A confidence indicator reflects the availability of input sources.',
-        'Potential signal artifacts are shown to make uncertainty visible.',
+        'On submit, your name, report ID, file name and the text values were read from are removed; you are shown by an anonymous ID.',
+        'Withdrawing consent on the Patient Overview deletes the report and its values from this browser tab.',
+        'Closing the tab also clears them.',
       ],
     },
   };
@@ -711,7 +716,7 @@ export function InfoPreview() {
       <PageHeader
         eyebrow="REFERENCE"
         title="Platform information"
-        description="A concise guide to the simulator, its inputs and its limitations."
+        description="What the app reads, how the risk is estimated, and what happens to your data."
       />
       <div className="info-tabs" role="tablist" aria-label="Information topics">
         {infoTabs.map(tab => (
@@ -728,7 +733,7 @@ export function InfoPreview() {
         ))}
       </div>
       <section className="analysis-card info-content" role="tabpanel">
-        <span className="analysis-eyebrow">CAD RISK SIMULATOR</span>
+        <span className="analysis-eyebrow">AROHAN · RESEARCH PROTOTYPE</span>
         <h3>{content.title}</h3>
         <p>{content.description}</p>
         <ul>{content.points.map(point => <li key={point}>{point}</li>)}</ul>

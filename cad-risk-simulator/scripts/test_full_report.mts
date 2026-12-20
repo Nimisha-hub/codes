@@ -184,6 +184,7 @@ console.log('\nPersonal identifiers removed on submit');
     check(!dump.includes(ident), `"${ident}" is nowhere in the app state or session storage`, 'found');
   }
   check(/^ANON-[A-Z0-9]{6}$/.test(st.uploadedReport?.patientId ?? ''), 'patient shown by an anonymous ID', String(st.uploadedReport?.patientId));
+  check((st.uploadedReport?.parameterDetails ?? []).every((d) => d.rawSnippet === undefined), 'the text values were read from is not kept (it can hold the name)', '');
   check(st.uploadedReport?.fileUrl === '', 'link to the original file released', String(st.uploadedReport?.fileUrl));
   check(st.labInputs.totalCholesterol === 236 && st.hsCRP === 3.8 && st.apoA1 === 134, 'clinical values kept', '');
 
@@ -211,6 +212,17 @@ console.log('\nPersonal identifiers removed on submit');
   check(after.uploadedReport === null && after.riskTrend.length === 0 && after.hsCRP === 0 && !mem.has('arohan_patient_id') &&
     ![...mem.keys()].some((k) => k.startsWith('arohan_trend_history_')),
     'withdrawing consent deletes the report, its values, the anonymous ID and the risk history', '');
+  // the name inside a history sentence must not survive either
+  {
+    const named = parseClinicalText('Patient Name : Mrs. Meera Nair   Age/Sex : 58 Y / F\nUHID : SYN-2026-0458\nMrs. Meera Nair is a known case of hypertension. Meera Nair is a non-smoker.\nClinical history (Meera Nair, UHID SYN-2026-0458): exertional chest pain.\nBlood Pressure 148/92 mmHg');
+    const s1 = useSimStore.getState();
+    s1.setReportFields(named.fields);
+    s1.setUploadedReport({ fileName: 'Meera_Nair.pdf', timestamp: 'now', fileUrl: '', fileType: 'pdf', status: 'applied', extractedFields: named.fields, parameterDetails: named.parameterDetails, patientName: named.patientName, patientId: named.patientId } as any);
+    const dump2 = JSON.stringify(useSimStore.getState(), (k, v) => (typeof v === 'function' ? undefined : v));
+    check(!/Meera|Nair|SYN-2026-0458/.test(dump2) && useSimStore.getState().patientProfile.hypertensionHistory === true,
+      'a name inside a history sentence is removed on submit; the history itself is kept', '');
+    useSimStore.getState().deleteReportData();
+  }
   if (!hadWindow) delete (globalThis as any).window;
   if (!hadSession) delete (globalThis as any).sessionStorage;
 }

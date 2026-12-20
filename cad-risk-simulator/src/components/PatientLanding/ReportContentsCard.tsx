@@ -7,10 +7,12 @@ import { useReportView } from '@/features/reportView';
  * simulated risk trend and the rule-based disease bars, which were not from the report.
  */
 export function ReportContentsCard() {
-  const { reportCount, details, history, notUsed } = useReportView();
+  const { reportCount, details, history, notUsed, modelInputs } = useReportView();
   const values = details.filter((d) => d.fieldKey !== 'patientId' && d.fieldKey !== 'patientName');
   const stated = history.filter((h) => h.value !== undefined);
-  const notStated = history.filter((h) => h.value === undefined && h.key !== 'priorCVD');
+  // history the model counted as "no" because the report doesn't say (diabetes is answered
+  // by HbA1c / fasting glucose when the report has them)
+  const notStated = modelInputs.filter((m) => m.source === 'assumed-no').map((m) => m.label.toLowerCase());
 
   return (
     <section className="overview-card report-contents-card" aria-labelledby="report-contents-title">
@@ -33,7 +35,7 @@ export function ReportContentsCard() {
         {notStated.length > 0 && (
           <div>
             <dt>Not in your report</dt>
-            <dd>{notStated.map((h) => h.label.replace(' (history)', '').toLowerCase()).join(', ')}: the risk model counts these as no.</dd>
+            <dd>{notStated.join(', ')}: counted as no by the risk model.</dd>
           </div>
         )}
         {notUsed.length > 0 && (
