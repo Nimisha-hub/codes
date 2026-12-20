@@ -16,7 +16,9 @@ Fictional patients only. 17 heart test reports, each as a text PDF and a phone p
 | IM01, IM02 | CT and MRI scan pictures | nothing clinical to read (IM02 only the heart rate printed on it) |
 
 `expected.json` has, per file, the values that must be read (and nothing else), the heart
-animation's stage after Apply, and whether the CAD model gives a result. The model needs the
+animation's stage after Apply, whether the CAD model gives a result, and the dashboard's
+headline (`imaging`: 50%+ narrowing in the report; `known-disease`: old heart attack, stent
+or bypass; `model`: the model's estimate; `insufficient`: not enough data in the report). The model needs the
 patient's own blood pressure, heart rate and triglycerides; a report with none of these
 (most imaging reports) gives no model result rather than a result built on the demo
 patient's values.

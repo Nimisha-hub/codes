@@ -1,0 +1,69 @@
+/* Full patient report built from the uploaded report only (ReportOnlyFullReport.tsx).
+   The page itself is always light so the PDF and the printout match. */
+.rofr { display: flex; flex-direction: column; gap: 12px; }
+.rofr-actions { display: flex; gap: 8px; justify-content: flex-end; }
+.rofr-empty { color: var(--t3); padding: 24px; }
+
+.rofr-page {
+  background: #ffffff;
+  color: #111827;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  padding: 32px 36px;
+  max-width: 860px;
+  width: 100%;
+  margin: 0 auto;
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+.rofr-page h1 { font-size: 22px; margin: 4px 0; color: #111827; }
+.rofr-page h2 { font-size: 15px; margin: 0 0 8px; color: #111827; }
+.rofr-page section { margin-top: 22px; }
+.rofr-page p { margin: 0 0 6px; }
+.rofr-page ul { margin: 0; padding-left: 18px; }
+.rofr-page li { margin-bottom: 4px; }
+.rofr-eyebrow { font-size: 11px; letter-spacing: 0.08em; color: #6b7280; font-weight: 600; }
+.rofr-muted { color: #6b7280; }
+
+.rofr-head { display: flex; justify-content: space-between; gap: 24px; border-bottom: 1px solid #e5e7eb; padding-bottom: 16px; }
+.rofr-head p { color: #4b5563; }
+.rofr-who { display: flex; gap: 20px; margin: 0; }
+.rofr-who dt { font-size: 11px; color: #6b7280; text-transform: uppercase; letter-spacing: 0.06em; }
+.rofr-who dd { margin: 2px 0 0; font-weight: 600; white-space: nowrap; }
+
+.rofr-result { display: flex; gap: 20px; align-items: flex-start; padding: 16px; border-radius: 10px; border: 1px solid #e5e7eb; background: #f9fafb; }
+.rofr-result-value { min-width: 96px; text-align: center; }
+.rofr-result-value strong { display: block; font-size: 28px; line-height: 1.1; }
+.rofr-result-value span { font-size: 12px; font-weight: 600; }
+.rofr-band-high { border-color: #fecaca; background: #fef2f2; }
+.rofr-band-high .rofr-result-value { color: #b91c1c; }
+.rofr-band-moderate { border-color: #fde68a; background: #fffbeb; }
+.rofr-band-moderate .rofr-result-value { color: #b45309; }
+.rofr-band-low { border-color: #bbf7d0; background: #f0fdf4; }
+.rofr-band-low .rofr-result-value { color: #15803d; }
+.rofr-band-none .rofr-result-value { color: #6b7280; }
+
+.rofr-table { width: 100%; border-collapse: collapse; margin-bottom: 6px; }
+.rofr-table th, .rofr-table td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #f0f0f0; vertical-align: top; }
+.rofr-table th { font-size: 11px; color: #6b7280; text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600; }
+
+.rofr-foot { margin-top: 24px; padding-top: 12px; border-top: 1px solid #e5e7eb; font-size: 11.5px; color: #6b7280; }
+
+/* small shared bits for the report-only widgets */
+.overview-not-in-report { color: var(--t3); font-size: 12.5px; margin: 6px 2px 0; }
+.overview-risk-assumed { color: var(--t3); font-size: 12px; margin: 4px 0 0; }
+.lab-not-in-report { color: var(--t3) !important; font-weight: 500 !important; font-size: 0.95em; }
+.report-contents-card { padding: 16px 18px; }
+.report-contents-list { display: grid; gap: 8px; margin: 8px 0 0; }
+.report-contents-list > div { display: grid; grid-template-columns: 120px 1fr; gap: 8px; font-size: 12.5px; }
+.report-contents-list dt { color: var(--t3); }
+.report-contents-list dd { margin: 0; color: var(--t1); }
+.model-input-typical, .model-input-assumed-no { color: var(--t3); }
+.dashboard-no-report { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 32px; max-width: 560px; }
+.dashboard-no-report h2 { margin: 0; font-size: 20px; color: var(--t1); }
+.dashboard-no-report p { margin: 0; color: var(--t2); }
+
+@media print {
+  .print-hide { display: none !important; }
+  .rofr-page { border: none; padding: 0; max-width: none; }
+}

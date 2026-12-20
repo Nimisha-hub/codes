@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useSimStore } from '../../store/simStore';
+import { useReportView } from '../../features/reportView';
 import HeartScene from '../HeartVisualization/HeartScene';
 import EcgStrip from '../HeartVisualization/EcgStrip';
 import { CadModelCard } from '../HeartVisualization/CadModelCard';
-import { AGE_FROM_RANGE, cadFromStore } from '../../ml/cadModel';
 import {
   animAt,
   buildProgression,
@@ -18,7 +18,6 @@ import {
 } from '../HeartVisualization/lib/progression';
 import '../HeartVisualization/styles/heart-visualization.css';
 import '../HeartVisualization/styles/heart-visualization.enhanced.v2.css';
-import { resolveApoBApoA1Ratio } from '../../features/apoRatio';
 import '../HeartVisualization/styles/heart-visualization.standalone.css';
 
 type HeartStop = 'full' | 'cardio' | 'heart' | 'narrowing';
@@ -99,15 +98,6 @@ function ArteryPic({ stage }: { stage: number }) {
 }
 
 export function HeartVisualizationPage() {
-  const patientProfile = useSimStore((s) => s.patientProfile);
-  const params = useSimStore((s) => s.params);
-  const labInputs = useSimStore((s) => s.labInputs);
-  const apoBPanel = useSimStore((s) => s.apoBPanel);
-  const apoA1 = useSimStore((s) => s.apoA1);
-  const reportedApoBRatio = useSimStore((s) => s.reportedApoBRatio);
-  const cac = useSimStore((s) => s.cac);
-  const fai = useSimStore((s) => s.fai);
-  const stenosisSeverity = useSimStore((s) => s.stenosisSeverity);
   const uploadedReport = useSimStore((s) => s.uploadedReport);
   const reportUnmeasured = useSimStore((s) => s.reportUnmeasured);
 
@@ -121,52 +111,14 @@ export function HeartVisualizationPage() {
   const sync = useRef({ cycles: 0, phase: 0, beat: 0, atrial: 0, stenosis: 0 });
 
   const reportApplied = uploadedReport?.status === 'applied';
-  // a report's values only count once it has been applied
-  const extracted = reportApplied ? uploadedReport?.extractedFields : undefined;
-  const heartRate = params.heartRate;
-
-  // Everything the animation reads, from the shared store (report values are written
-  // into the store when a report is applied, so this follows uploads and manual edits).
-  const inputs = useMemo<ProgressionInputs>(() => {
-    const heightM = (patientProfile.height || 170) / 100;
-    const bmi = extracted?.bmi ?? patientProfile.weight / (heightM * heightM);
-    return {
-      age: extracted?.age ?? AGE_FROM_RANGE[patientProfile.ageRange],
-      sex: patientProfile.sex,
-      systolic: params.systolic,
-      diastolic: params.diastolic,
-      totalCholesterol: labInputs.totalCholesterol,
-      hdl: labInputs.hdl,
-      triglycerides: labInputs.triglycerides,
-      ldl: extracted?.ldl ?? (apoBPanel.friedewaldValid ? apoBPanel.ldl : undefined),
-      apoB: apoBPanel.apoB,
-      // measured only: the report's ratio, else ApoB ÷ measured ApoA1 (no HDL × 2 proxy)
-      apoBApoa1Ratio: resolveApoBApoA1Ratio(reportedApoBRatio, apoA1, apoBPanel.apoB)?.value,
-      lpa: labInputs.lpa,
-      hsCRP: extracted?.hsCRP,
-      hba1c: extracted?.hba1c,
-      fastingGlucose: extracted?.fastingGlucose,
-      bmi: Number.isFinite(bmi) ? bmi : undefined,
-      smoking: patientProfile.smoking,
-      activity: patientProfile.activity,
-      dietAlcohol: patientProfile.dietAlcohol,
-      diabetes: patientProfile.diabetes,
-      familyHistoryCAD: patientProfile.familyHistoryCAD,
-      hypertensionHistory: patientProfile.hypertensionHistory,
-      priorCVD: patientProfile.priorCVD,
-      statinTherapy: patientProfile.statinTherapy,
-      cac,
-      fai,
-      stenosisSeverity,
-    };
-  }, [patientProfile, params, labInputs, apoBPanel, apoA1, reportedApoBRatio, cac, fai, stenosisSeverity, extracted]);
-
-  // Trained CAD model (src/ml/cadModel.ts): same inputs and function as the store's main score
-  const cad = useMemo(
-    () => cadFromStore({ patientProfile, params, labInputs, uploadedReport, reportUnmeasured }),
-    [patientProfile, params, labInputs, uploadedReport, reportUnmeasured],
-  );
-  const cadProbability = cad.probability ?? undefined;
+  // Report values only (features/reportView): the store's params and lab inputs hold the
+  // demo patient's values and the simulator's readings, which are not the patient's.
+  const view = useReportView();
+  const extracted = view.fields;
+  const heartRate = extracted.heartRate ?? 70; // animation pace only when the report has none
+  const inputs = view.heartInputs;
+  const cad = view.cad ?? { probability: null, reason: 'no report', filled: [], raising: [], lowering: [] };
+  const cadProbability = inputs.cadProbability;
 
   const progression = useMemo(
     () => buildProgression({ ...inputs, cadProbability }, whatIf),
@@ -244,7 +196,7 @@ export function HeartVisualizationPage() {
           <div className="hv-title">
             <div>
               <h1>3D Heart Visualization</h1>
-              <p>The heart follows the patient's values. Change them on the profile or lab pages, or upload a report, and it updates.</p>
+              <p>The heart follows the values in your uploaded report. Upload another report and it updates.</p>
             </div>
           </div>
           <button type="button" className="hv-btn" onClick={() => window.print()}>
@@ -256,15 +208,15 @@ export function HeartVisualizationPage() {
         <div className="hv-strip">
           <div>
             <span>Patient</span>
-            <b>{patientProfile.name || 'Not available'}</b>
+            <b>{(typeof window !== 'undefined' && window.sessionStorage?.getItem('arohan_patient_id')) || 'Not assigned'}</b>
           </div>
           <div>
-            <span>Age group</span>
-            <b>{patientProfile.ageRange || 'Not available'}</b>
+            <span>Age</span>
+            <b>{extracted.age !== undefined ? `${extracted.age} years` : 'Not in report'}</b>
           </div>
           <div>
             <span>Sex</span>
-            <b>{patientProfile.sex || 'Not available'}</b>
+            <b>{extracted.sex === 'male' ? 'Male' : extracted.sex === 'female' ? 'Female' : 'Not in report'}</b>
           </div>
           <div>
             <span>Latest report{uploadedReport ? (reportApplied ? ' (applied)' : ' (not applied)') : ''}</span>
@@ -451,9 +403,9 @@ export function HeartVisualizationPage() {
               drivesStage={progression.basis === 'cad-model'}
               overriddenBy={
                 progression.basis === 'ct-angiogram'
-                  ? 'the CT angiogram grade'
+                  ? 'the narrowing in your report'
                   : progression.basis === 'calcium-score'
-                    ? 'the calcium score'
+                    ? 'the calcium score in your report'
                     : undefined
               }
               // values a report lacked are listed by the card as assumed (typical value) instead
@@ -469,7 +421,7 @@ export function HeartVisualizationPage() {
               <div className="hv-metrics">
                 <Metric label="LAD narrowing" value={`${anim.narrowingPct}%`} source="Modelled, by diameter" />
                 <Metric label="Flow past plaque" value={`${anim.flowPct}%`} />
-                <Metric label="Heart rate (animated)" value={`${animatedHr} bpm`} />
+                <Metric label={extracted.heartRate === undefined ? "Animation pace (heart rate not in report)" : "Heart rate (animated)"} value={`${animatedHr} bpm`} />
               </div>
               <p className="hv-note">{anim.stageText}</p>
             </div>
@@ -534,20 +486,20 @@ export function HeartVisualizationPage() {
                   </div>
                 );
               })}
-              {cac > 0 && (
+              {extracted.cac !== undefined && extracted.cac > 0 && (
                 <div className="hv-tile">
                   <div className="top">
                     <span className="l">Calcium score</span>
                   </div>
-                  <div className="v">{cac}</div>
+                  <div className="v">{extracted.cac}</div>
                 </div>
               )}
-              {stenosisSeverity !== 'none' && (
+              {extracted.stenosisSeverity !== undefined && extracted.stenosisSeverity !== 'none' && (
                 <div className="hv-tile">
                   <div className="top">
                     <span className="l">CT stenosis grade</span>
                   </div>
-                  <div className="v">{stenosisSeverity}</div>
+                  <div className="v">{extracted.stenosisSeverity}</div>
                 </div>
               )}
             </div>

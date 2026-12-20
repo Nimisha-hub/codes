@@ -13,6 +13,7 @@
   },
   "heartStage": "Severe narrowing",
   "modelResult": false,
+  "headline": "imaging",
   "note": "no blood pressure, heart rate or lipids in the report, so too little for the model"
  },
  "CA01_cath_tvd__photo.jpg": {
@@ -29,6 +30,7 @@
   },
   "heartStage": "Severe narrowing",
   "modelResult": false,
+  "headline": "imaging",
   "note": "no blood pressure, heart rate or lipids in the report, so too little for the model"
  },
  "CA02_cath_normal.pdf": {
@@ -40,6 +42,7 @@
   },
   "heartStage": "Healthy",
   "modelResult": false,
+  "headline": "insufficient",
   "note": "no blood pressure, heart rate or lipids in the report, so too little for the model"
  },
  "CA02_cath_normal__photo.jpg": {
@@ -51,6 +54,7 @@
   },
   "heartStage": "Healthy",
   "modelResult": false,
+  "headline": "insufficient",
   "note": "no blood pressure, heart rate or lipids in the report, so too little for the model"
  },
  "CD01_carotid.pdf": {
@@ -61,6 +65,7 @@
   },
   "heartStage": "Healthy",
   "modelResult": false,
+  "headline": "insufficient",
   "note": "carotid, not coronary: no coronary stenosis or plaque; no blood pressure, heart rate or lipids in the report, so too little for the model"
  },
  "CD01_carotid__photo.jpg": {
@@ -71,6 +76,7 @@
   },
   "heartStage": "Healthy",
   "modelResult": false,
+  "headline": "insufficient",
   "note": "carotid, not coronary: no coronary stenosis or plaque; no blood pressure, heart rate or lipids in the report, so too little for the model"
  },
  "CT01_ccta_normal.pdf": {
@@ -83,7 +89,8 @@
    "stenosisSeverity": "none"
   },
   "heartStage": "Healthy",
-  "modelResult": true
+  "modelResult": true,
+  "headline": "model"
  },
  "CT01_ccta_normal__photo.jpg": {
   "kind": "CT coronary angiography",
@@ -95,7 +102,8 @@
    "stenosisSeverity": "none"
   },
   "heartStage": "Healthy",
-  "modelResult": true
+  "modelResult": true,
+  "headline": "model"
  },
  "CT02_ccta_mild.pdf": {
   "kind": "CT coronary angiography",
@@ -111,6 +119,7 @@
   },
   "heartStage": "Early plaque",
   "modelResult": false,
+  "headline": "insufficient",
   "note": "non-obstructive; no blood pressure, heart rate or lipids in the report, so too little for the model"
  },
  "CT02_ccta_mild__photo.jpg": {
@@ -127,6 +136,7 @@
   },
   "heartStage": "Early plaque",
   "modelResult": false,
+  "headline": "insufficient",
   "note": "non-obstructive; no blood pressure, heart rate or lipids in the report, so too little for the model"
  },
  "CT03_ccta_severe.pdf": {
@@ -145,6 +155,7 @@
   },
   "heartStage": "Severe narrowing",
   "modelResult": false,
+  "headline": "imaging",
   "note": "no blood pressure, heart rate or lipids in the report, so too little for the model"
  },
  "CT03_ccta_severe__photo.jpg": {
@@ -163,6 +174,7 @@
   },
   "heartStage": "Severe narrowing",
   "modelResult": false,
+  "headline": "imaging",
   "note": "no blood pressure, heart rate or lipids in the report, so too little for the model"
  },
  "CT04_ccta_occlusion.pdf": {
@@ -178,6 +190,7 @@
   },
   "heartStage": "Severe narrowing",
   "modelResult": false,
+  "headline": "imaging",
   "note": "no blood pressure, heart rate or lipids in the report, so too little for the model"
  },
  "CT04_ccta_occlusion__photo.jpg": {
@@ -193,6 +206,7 @@
   },
   "heartStage": "Severe narrowing",
   "modelResult": false,
+  "headline": "imaging",
   "note": "no blood pressure, heart rate or lipids in the report, so too little for the model"
  },
  "CT05_calcium_score_only.pdf": {
@@ -204,6 +218,7 @@
   },
   "heartStage": "Moderate narrowing",
   "modelResult": false,
+  "headline": "insufficient",
   "note": "calcium 100-399 = plaque present; no blood pressure, heart rate or lipids in the report, so too little for the model"
  },
  "CT05_calcium_score_only__photo.jpg": {
@@ -215,6 +230,7 @@
   },
   "heartStage": "Moderate narrowing",
   "modelResult": false,
+  "headline": "insufficient",
   "note": "calcium 100-399 = plaque present; no blood pressure, heart rate or lipids in the report, so too little for the model"
  },
  "EC01_echo_normal.pdf": {
@@ -226,7 +242,8 @@
    "diastolic": 82
   },
   "heartStage": "Healthy",
-  "modelResult": true
+  "modelResult": true,
+  "headline": "model"
  },
  "EC01_echo_normal__photo.jpg": {
   "kind": "Echocardiogram",
@@ -237,7 +254,8 @@
    "diastolic": 82
   },
   "heartStage": "Healthy",
-  "modelResult": true
+  "modelResult": true,
+  "headline": "model"
  },
  "EC02_echo_rwma.pdf": {
   "kind": "Echocardiogram",
@@ -247,6 +265,7 @@
   },
   "heartStage": "Healthy",
   "modelResult": false,
+  "headline": "insufficient",
   "note": "ischaemic RWMA; known gap: signs of reduced blood flow (ischaemia) are listed as 'not used'; nothing changes the heart or the score; no blood pressure, heart rate or lipids in the report, so too little for the model"
  },
  "EC02_echo_rwma__photo.jpg": {
@@ -257,6 +276,7 @@
   },
   "heartStage": "Healthy",
   "modelResult": false,
+  "headline": "insufficient",
   "note": "ischaemic RWMA; known gap: signs of reduced blood flow (ischaemia) are listed as 'not used'; nothing changes the heart or the score; no blood pressure, heart rate or lipids in the report, so too little for the model"
  },
  "EG01_ecg_normal.pdf": {
@@ -268,6 +288,7 @@
   },
   "heartStage": "Healthy",
   "modelResult": true,
+  "headline": "model",
   "note": "PR interval must not be read as heart rate"
  },
  "EG01_ecg_normal__photo.jpg": {
@@ -279,6 +300,7 @@
   },
   "heartStage": "Healthy",
   "modelResult": true,
+  "headline": "model",
   "note": "PR interval must not be read as heart rate"
  },
  "EG02_ecg_ischaemia.pdf": {
@@ -290,6 +312,7 @@
   },
   "heartStage": "Healthy",
   "modelResult": true,
+  "headline": "model",
   "note": "ischaemic changes; known gap: signs of reduced blood flow (ischaemia) are listed as 'not used'; nothing changes the heart or the score"
  },
  "EG02_ecg_ischaemia__photo.jpg": {
@@ -301,6 +324,7 @@
   },
   "heartStage": "Healthy",
   "modelResult": true,
+  "headline": "model",
   "note": "ischaemic changes; known gap: signs of reduced blood flow (ischaemia) are listed as 'not used'; nothing changes the heart or the score"
  },
  "EG03_ecg_old_mi.pdf": {
@@ -313,6 +337,7 @@
   },
   "heartStage": "Moderate narrowing",
   "modelResult": true,
+  "headline": "known-disease",
   "note": "old heart attack: read as known heart disease, so the heart shows at least moderate narrowing"
  },
  "EG03_ecg_old_mi__photo.jpg": {
@@ -325,6 +350,7 @@
   },
   "heartStage": "Moderate narrowing",
   "modelResult": true,
+  "headline": "known-disease",
   "note": "old heart attack: read as known heart disease, so the heart shows at least moderate narrowing"
  },
  "IM01_ct_slice.png": {
@@ -341,6 +367,7 @@
   },
   "heartStage": "Healthy",
   "modelResult": false,
+  "headline": "insufficient",
   "note": "scan picture: only the heart rate printed on the image (HR 64) is read; too little for the model"
  },
  "MR01_cmr_normal.pdf": {
@@ -351,7 +378,8 @@
    "heartRate": 72
   },
   "heartStage": "Healthy",
-  "modelResult": true
+  "modelResult": true,
+  "headline": "model"
  },
  "MR01_cmr_normal__photo.jpg": {
   "kind": "Cardiac MRI",
@@ -361,7 +389,8 @@
    "heartRate": 72
   },
   "heartStage": "Healthy",
-  "modelResult": true
+  "modelResult": true,
+  "headline": "model"
  },
  "MR02_cmr_infarct.pdf": {
   "kind": "Cardiac MRI",
@@ -372,6 +401,7 @@
   },
   "heartStage": "Moderate narrowing",
   "modelResult": false,
+  "headline": "known-disease",
   "note": "old heart attack: read as known heart disease, so the heart shows at least moderate narrowing; no blood pressure, heart rate or lipids in the report, so too little for the model"
  },
  "MR02_cmr_infarct__photo.jpg": {
@@ -383,6 +413,7 @@
   },
   "heartStage": "Moderate narrowing",
   "modelResult": false,
+  "headline": "known-disease",
   "note": "old heart attack: read as known heart disease, so the heart shows at least moderate narrowing; no blood pressure, heart rate or lipids in the report, so too little for the model"
  },
  "TM01_tmt_positive.pdf": {
@@ -396,6 +427,7 @@
   },
   "heartStage": "Healthy",
   "modelResult": true,
+  "headline": "model",
   "note": "peak HR/BP must not be used as resting; known gap: signs of reduced blood flow (ischaemia) are listed as 'not used'; nothing changes the heart or the score"
  },
  "TM01_tmt_positive__photo.jpg": {
@@ -409,6 +441,7 @@
   },
   "heartStage": "Healthy",
   "modelResult": true,
+  "headline": "model",
   "note": "peak HR/BP must not be used as resting; known gap: signs of reduced blood flow (ischaemia) are listed as 'not used'; nothing changes the heart or the score"
  },
  "TM02_tmt_negative.pdf": {
@@ -421,7 +454,8 @@
    "diastolic": 76
   },
   "heartStage": "Healthy",
-  "modelResult": true
+  "modelResult": true,
+  "headline": "model"
  },
  "TM02_tmt_negative__photo.jpg": {
   "kind": "Treadmill stress test",
@@ -433,6 +467,7 @@
    "diastolic": 76
   },
   "heartStage": "Healthy",
-  "modelResult": true
+  "modelResult": true,
+  "headline": "model"
  }
 }

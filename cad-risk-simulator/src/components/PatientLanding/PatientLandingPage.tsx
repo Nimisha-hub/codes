@@ -5,8 +5,8 @@ import { PatientHeroScenario } from './PatientHeroScenario';
 import { RiskScoreHero } from './RiskScoreHero';
 import { CardiovascularMetricsHierarchy } from './CardiovascularMetricsHierarchy';
 import { InsightsSection } from './InsightsSection';
-import { RiskTrendSection } from './RiskTrendSection';
-import { DiseaseRiskSection } from './DiseaseRiskSection';
+import { DashboardClinicalFindings } from './DashboardClinicalFindings';
+import { ReportContentsCard } from './ReportContentsCard';
 import { ReportUploadModal } from './ReportUploadModal';
 import { ConsentCard } from './ConsentCard';
 import { HealthyHeartShowcase } from './HealthyHeartShowcase';
@@ -93,6 +93,17 @@ export function PatientLandingPage() {
     }
   }, [consentPrompted, consented, dashboardOpen]);
 
+  // The dashboard is reached only with the patient's consent (the button is disabled until then)
+  const openDashboard = () => {
+    if (!consented) {
+      setConsentPrompted(true);
+      return;
+    }
+    recordVisit('dashboard');
+    setDashboardPage('dashboard');
+    setDashboardOpen(true);
+  };
+
   const handleReportApplied = () => {
     setDashboardPage('dashboard');
     setDashboardOpen(true);
@@ -104,7 +115,7 @@ export function PatientLandingPage() {
       id="patient-landing-page"
       data-theme={theme}
     >
-      {dashboardOpen ? (
+      {dashboardOpen && consented ? (
         <DashboardPreview
           activePage={dashboardPage}
           onNavigate={navigateDashboard}
@@ -116,11 +127,8 @@ export function PatientLandingPage() {
         <>
           <PatientHeader
             onOpenUpload={requestUpload}
-            onOpenDashboard={() => {
-              recordVisit('dashboard');
-              setDashboardPage('dashboard');
-              setDashboardOpen(true);
-            }}
+            onOpenDashboard={openDashboard}
+            locked={!consented}
             theme={theme}
             onToggleTheme={() => setTheme((current) => current === 'light' ? 'dark' : 'light')}
             showThemeToggle={!hasAppliedReport}
@@ -138,8 +146,8 @@ export function PatientLandingPage() {
                   </div>
 
                   <div className="overview-col-right">
-                    <RiskTrendSection />
-                    <DiseaseRiskSection />
+                    <DashboardClinicalFindings />
+                    <ReportContentsCard />
                   </div>
                 </div>
 

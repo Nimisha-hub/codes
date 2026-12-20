@@ -9,6 +9,8 @@
  *   - the heart animation's stage today (expected.json "heartStage")
  *   - whether the CAD model gives a result: it needs the report's values, not the demo
  *     patient's, so an imaging-only report gives none ("modelResult")
+ *   - the dashboard's headline: 50%+ narrowing or known heart disease in the report, else the
+ *     model's estimate, else "not enough data" ("headline"; never a score built on demo values)
  *
  * Run from cad-risk-simulator/ (the photos need OCR data: eng.traineddata, downloaded once):
  *   npx tsx scripts/test_imaging_reports.mts            all 36 files (about a minute)
@@ -21,7 +23,7 @@ import { fileURLToPath } from 'node:url';
 import { extractClinicalReport } from '../src/services/clinicalExtractor.ts';
 
 const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'test-data', 'imaging-reports');
-const expected: Record<string, { kind: string; fields: Record<string, unknown>; heartStage: string | null; modelResult: boolean | null; note?: string }> =
+const expected: Record<string, { kind: string; fields: Record<string, unknown>; heartStage: string | null; modelResult: boolean | null; headline?: string; note?: string }> =
   JSON.parse(readFileSync(path.join(dir, 'expected.json'), 'utf8'));
 const pdfOnly = process.argv.includes('--pdf');
 const files = readdirSync(dir).filter((f) => expected[f] && (!pdfOnly || f.endsWith('.pdf'))).sort();
@@ -67,7 +69,8 @@ const mem = new Map<string, string>();
   removeItem: (k: string) => void mem.delete(k), get length() { return mem.size; }, key: (i: number) => [...mem.keys()][i] ?? null,
 };
 const { useSimStore } = await import('../src/store/simStore.ts');
-const { cadFromStore, AGE_FROM_RANGE } = await import('../src/ml/cadModel.ts');
+const { cadFromStore } = await import('../src/ml/cadModel.ts');
+const { buildReportView } = await import('../src/features/reportView.ts');
 const { buildProgression, animAt } = await import('../src/components/HeartVisualization/lib/progression.ts');
 const initial = useSimStore.getState();
 
@@ -85,28 +88,22 @@ for (const f of files) {
   s0.setReportFields(r.fields);
   s0.setUploadedReport({ fileName: f, timestamp: 'now', fileUrl: '', fileType: 'pdf', status: 'applied', extractedFields: r.fields, parameterDetails: r.parameterDetails } as any);
   const s: any = useSimStore.getState();
-  const x = s.uploadedReport?.extractedFields;
   const cad = cadFromStore(s);
-  // the inputs HeartVisualizationPage gives the animation
-  const prog = buildProgression({
-    age: x?.age ?? AGE_FROM_RANGE[s.patientProfile.ageRange], sex: s.patientProfile.sex, systolic: s.params.systolic, diastolic: s.params.diastolic,
-    totalCholesterol: s.labInputs.totalCholesterol, hdl: s.labInputs.hdl, triglycerides: s.labInputs.triglycerides,
-    ldl: x?.ldl ?? (s.apoBPanel.friedewaldValid ? s.apoBPanel.ldl : undefined), apoB: s.apoBPanel.apoB, lpa: s.labInputs.lpa,
-    hsCRP: x?.hsCRP, hba1c: x?.hba1c, fastingGlucose: x?.fastingGlucose, smoking: s.patientProfile.smoking, activity: s.patientProfile.activity,
-    dietAlcohol: s.patientProfile.dietAlcohol, diabetes: s.patientProfile.diabetes, familyHistoryCAD: s.patientProfile.familyHistoryCAD,
-    hypertensionHistory: s.patientProfile.hypertensionHistory, priorCVD: s.patientProfile.priorCVD, statinTherapy: s.patientProfile.statinTherapy,
-    cac: s.cac, fai: s.fai, stenosisSeverity: s.stenosisSeverity, cadProbability: cad.probability ?? undefined,
-  });
+  // what the dashboard shows: report values only (features/reportView)
+  const view = buildReportView(s);
+  const prog = buildProgression(view.heartInputs);
   const stage = animAt(prog.current).stageName;
   const before = failed;
   if (stage !== exp.heartStage) fail(f, `heart shows "${stage}" (${prog.basis}), expected "${exp.heartStage}"`);
+  if (exp.headline && view.headline.kind !== exp.headline)
+    fail(f, `dashboard headline is "${view.headline.kind}", expected "${exp.headline}"`);
   if ((cad.probability !== null) !== exp.modelResult)
     fail(f, `model ${cad.probability === null ? `gave no result (${cad.reason})` : `gave ${Math.round(cad.probability * 100)}%`}, expected ${exp.modelResult ? 'a result' : 'none'}`);
   // no demo value may reach the model unannounced: anything the report lacks is listed as assumed
   for (const k of ['systolic', 'heartRate', 'triglycerides'] as const) {
     if (r.fields[k] === undefined && !cad.filled.some((q: any) => q.key === k)) fail(f, `${k} not in the report but not listed as assumed`);
   }
-  if (failed === before) console.log(`  ✓ ${f}: ${stage}${cad.probability === null ? ', no model result' : `, model ${Math.round(cad.probability * 100)}%`}`);
+  if (failed === before) console.log(`  ✓ ${f}: ${stage}, headline ${view.headline.kind}${cad.probability === null ? '' : ` (model ${Math.round(cad.probability * 100)}%)`}`);
 }
 
 console.log(failed ? `\n${failed} FAILED` : '\nAll passed');

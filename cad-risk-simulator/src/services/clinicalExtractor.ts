@@ -1086,6 +1086,94 @@ export function parseClinicalText(rawText: string, pageNumber?: number): Extract
     break;
   }
 
+  // 21c. Patient history the report states: high blood pressure, diabetes, smoking, family
+  // history of heart disease, chest pain. These are risk-model inputs; without them the
+  // model counts the item as "no" and says so. Lab reports print interpretation tables
+  // ("Diabetes: >= 126 mg/dL", "6.5 % and above"), so a line with a cut-off or unit is never
+  // read as history. A negated statement ("no history of hypertension", "non-smoker") is
+  // read as a stated "no".
+  const REFERENCE_LINE = /(?:≥|>=|<=|≤|[<>]\s*\d|mg\s*\/\s*dl|mmol\s*\/\s*l|\d+(?:\.\d+)?\s*%|\breference\b|\binterval\b|\binterpretation\b|prediabet|pre-diabet|impaired\s+fasting|and\s+above|or\s+(?:more|higher|above))/i;
+  const HISTORY_NEG = /\b(?:no|not|nil|without|denies|denied|negative\s+for)\b/i;
+  const LABELLED = /^\s*(?:h\/o\s+|history\s+of\s+)?(hypertension|htn|diabetes(?:\s+mellitus)?|dm|smok(?:er|ing)(?:\s+(?:status|history))?|tobacco(?:\s+use)?|family\s+history(?:\s+of\s+[a-z ]{2,30}?)?|chest\s+pain|angina)\s*[:\-–]\s*([a-z][a-z \-\/]*)/i;
+  const yesNo = (v: string): boolean | undefined =>
+    /^(?:yes|present|positive|known|k\/c\/o|true|y)\b/i.test(v) ? true : /^(?:no|nil|absent|negative|none|n|false|not\s+(?:known|significant|contributory)|insignificant|non-?contributory)\b/i.test(v) ? false : undefined;
+  const history: Partial<Pick<ReportFields, 'hypertension' | 'diabetes' | 'smoking' | 'familyHistoryCAD' | 'chestPain'>> = {};
+  const historySnippets: Partial<Record<keyof typeof history, string>> = {};
+  const setHistory = <K extends keyof typeof history>(key: K, value: (typeof history)[K], snippet: string) => {
+    if (value === undefined || history[key] !== undefined) return; // first statement wins
+    history[key] = value;
+    historySnippets[key] = snippet.trim().slice(0, 80);
+  };
+  for (const raw of text.split(/\n|(?<=[.;])\s+/)) {
+    const sentence = raw.replace(/\s+/g, ' ').trim();
+    if (!sentence || REFERENCE_LINE.test(sentence)) continue;
+    // "Hypertension: Yes", "Smoking: Never", "Family history: Positive", "Chest pain: Typical"
+    const lab = sentence.match(LABELLED);
+    if (lab) {
+      const name = lab[1].toLowerCase();
+      const value = lab[2].trim();
+      if (/^(?:hypertension|htn)/.test(name)) setHistory('hypertension', yesNo(value), sentence);
+      else if (/^(?:diabetes|dm)/.test(name)) setHistory('diabetes', yesNo(value), sentence);
+      else if (/^(?:smok|tobacco)/.test(name)) {
+        const v = /^(?:current|yes|active|smoker|smokes|present)\b/i.test(value) ? 'current'
+          : /^(?:former|ex|past|quit|stopped)\b/i.test(value) ? 'former'
+          : /^(?:never|no|non|nil|none)\b/i.test(value) ? 'never' : undefined;
+        setHistory('smoking', v, sentence);
+      } else if (/^family/.test(name)) {
+        // a labelled family history counts only when it is about the heart
+        const aboutHeart = /heart|cardiac|coronary|cad|ihd|\bmi\b/i;
+        const stated = yesNo(value);
+        // "Family history: Not significant" is a stated no; a "yes" counts only when about the heart
+        if (stated === false) setHistory('familyHistoryCAD', false, sentence);
+        else if (aboutHeart.test(name) || aboutHeart.test(value)) setHistory('familyHistoryCAD', stated ?? (aboutHeart.test(value) ? true : undefined), sentence);
+      } else if (/^(?:chest|angina)/.test(name)) {
+        const v = /^typical\b/i.test(value) ? 'typical' : /^atypical\b/i.test(value) ? 'atypical'
+          : /^(?:no|nil|none|absent|negative)\b/i.test(value) ? 'none' : undefined;
+        setHistory('chestPain', v, sentence);
+      }
+      continue;
+    }
+    // Narrative: "K/C/O type 2 diabetes and hypertension", "non-smoker", "typical angina"
+    const neg = (m: RegExpMatchArray | null) => !!m && HISTORY_NEG.test(sentence.slice(0, m.index));
+    let m: RegExpMatchArray | null;
+    if (/\b(?:non-?hypertensive|normotensive)\b/i.test(sentence)) setHistory('hypertension', false, sentence);
+    else if ((m = sentence.match(/\b(?:known\s+(?:case\s+of\s+)?|k\/c\/o\s+|h\/o\s+|history\s+of\s+|(?:is|known)\s+)(?:\w+\s+){0,6}?(?:systemic\s+)?(?:hypertension|hypertensive|HTN)\b|\bhypertensive\s+(?:on|since|for)\b|\bon\s+anti-?hypertensive/i)))
+      setHistory('hypertension', !neg(m), sentence);
+    if (/\bnon-?diabetic\b/i.test(sentence)) setHistory('diabetes', false, sentence);
+    else if ((m = sentence.match(/\b(?:known\s+(?:case\s+of\s+)?|k\/c\/o\s+|h\/o\s+|history\s+of\s+|(?:is|known)\s+(?:a\s+)?)(?:\w+\s+){0,6}?(?:type\s*(?:2|II|1|I)\s+)?(?:diabetes(?:\s+mellitus)?|diabetic|T2DM|T1DM|DM)\b|\bdiabetic\s+(?:on|since|for)\b|\bon\s+(?:metformin|insulin|oral\s+hypoglyc\w*|OHAs?)\b/i)))
+      setHistory('diabetes', !neg(m), sentence);
+    if (/\b(?:current|active)\s+smoker\b|\bsmokes\b|\bsmoking\s+\d+/i.test(sentence) && !HISTORY_NEG.test(sentence)) setHistory('smoking', 'current', sentence);
+    else if (/\b(?:ex|former|past)[\s-]?smoker\b|\b(?:quit|stopped)\s+smoking\b/i.test(sentence)) setHistory('smoking', 'former', sentence);
+    else if (/\bnon[\s-]?smoker\b|\bnever\s+smok\w*|\bdoes\s+not\s+smoke\b|\bden(?:ies|ied)\s+smoking\b|\bno\s+(?:h\/o\s+|history\s+of\s+)?(?:smoking|tobacco)\b/i.test(sentence)) setHistory('smoking', 'never', sentence);
+    if ((m = sentence.match(/\bfamily\s+history\s+(?:of\s+)?(?:\w+\s+){0,2}?(?:CAD|coronary|heart\s+(?:disease|attack)|IHD|MI\b|myocardial|cardiac)|\b(?:father|mother|brother|sister|parent)\s+(?:had|has|with|died\s+of)\s+(?:an?\s+)?(?:\w+\s+){0,2}?(?:heart\s+attack|MI\b|myocardial|CAD|coronary)/i)))
+      setHistory('familyHistoryCAD', !neg(m), sentence);
+    if ((m = sentence.match(/\batypical\s+(?:angina|chest\s+pain)\b|\bnon-?cardiac\s+chest\s+pain\b/i))) setHistory('chestPain', neg(m) ? undefined : 'atypical', sentence);
+    else if ((m = sentence.match(/\btypical\s+(?:angina|chest\s+pain)\b|\b(?:exertional|effort)\s+(?:chest\s+pain|angina)\b|\bchest\s+pain\s+on\s+exertion\b|\bstable\s+angina\b/i)))
+      setHistory('chestPain', neg(m) ? 'none' : 'typical', sentence);
+    else if (/\bno\s+(?:h\/o\s+|history\s+of\s+|complaints?\s+of\s+)?(?:chest\s+pain|angina)\b|\bden(?:ies|ied)\s+chest\s+pain\b/i.test(sentence)) setHistory('chestPain', 'none', sentence);
+  }
+  const HISTORY_LABELS: Record<keyof typeof history, string> = {
+    hypertension: 'High blood pressure (history)',
+    diabetes: 'Diabetes (history)',
+    smoking: 'Smoking',
+    familyHistoryCAD: 'Family history of heart disease',
+    chestPain: 'Chest pain',
+  };
+  for (const key of Object.keys(history) as (keyof typeof history)[]) {
+    const value = history[key];
+    (fields as Record<string, unknown>)[key] = value;
+    count++;
+    parameterDetails.push({
+      parameter: HISTORY_LABELS[key],
+      fieldKey: key,
+      value: typeof value === 'boolean' ? (value ? 'yes' : 'no') : String(value),
+      unit: '',
+      sourcePage: pageNumber,
+      status: 'accepted',
+      rawSnippet: historySnippets[key],
+    });
+  }
+
   // 22. Summary Impression / Clinical Note
   const summaryMatch = text.match(/Summary\s*(?:Impression|Note)?[\s.:|-]+([\s\S]*?)(?:===|Dr\.|Date:|$)/i);
   const summaryNote = summaryMatch ? summaryMatch[1].trim().slice(0, 300) : undefined;

@@ -20,26 +20,20 @@ import {
 import { PatientHeroScenario, usePatientScenarioStatus } from './PatientHeroScenario';
 import { RiskScoreHero } from './RiskScoreHero';
 import { CardiovascularMetricsHierarchy } from './CardiovascularMetricsHierarchy';
-import { RiskTrendSection } from './RiskTrendSection';
-import { DiseaseRiskSection } from './DiseaseRiskSection';
-import { LiveWaveformsPreview } from './LiveWaveformsPreview';
 import { LabReportPreview } from './LabReportPreview';
 import { PatientReportPreview } from './PatientReportPreview';
-import { ScenarioPreview } from './ScenarioPreview';
-import { ScenarioMenu } from './ScenarioMenu';
 import { HeartOverviewModule } from './HeartOverviewModule';
 import { DashboardClinicalFindings } from './DashboardClinicalFindings';
-import { PatientProfilePage } from '../pages/PatientProfilePage';
-import { PatientReportPage } from '../pages/PatientReportPage';
 import {
-  EchoNextPreview,
-  FusionLayersPreview,
   HealthyTipsPreview,
   HistoryPreview,
   InfoPreview,
   RiskEnginePreview,
-  SimLogsPreview,
 } from './AnalysisPages';
+import { ReportContentsCard } from './ReportContentsCard';
+import { ReportProfilePreview } from './ReportProfilePreview';
+import { ReportOnlyFullReport } from './ReportOnlyFullReport';
+import { useReportView } from '@/features/reportView';
 import type { VisitHistoryEntry } from './AnalysisPages';
 import { HeartVisualizationPreview } from './HeartVisualizationPreview';
 import './DashboardPreview.css';
@@ -94,7 +88,11 @@ export function DashboardPreview({
   onOpenUpload,
   visitHistory,
 }: DashboardPreviewProps) {
-  const { scenarioName, riskLevel } = usePatientScenarioStatus();
+  const { scenarioName, riskLevel, riskLabel } = usePatientScenarioStatus();
+  // Everything in the dashboard comes from the uploaded report; before one is applied the
+  // data pages show how to upload one. Healthy tips, history and info are general pages.
+  const { applied } = useReportView();
+  const needsReport = !applied && !['healthytip', 'history', 'info'].includes(activePage);
   const now = new Date();
   const timestamp = `${new Intl.DateTimeFormat('en-US', {
     weekday: 'short',
@@ -105,12 +103,6 @@ export function DashboardPreview({
     minute: '2-digit',
     hour12: false,
   }).format(now)}`;
-  const riskLabel =
-    riskLevel === 'low'
-      ? 'Low Risk'
-      : riskLevel === 'high'
-        ? 'High Risk'
-        : 'Moderate Risk';
 
   return (
     <div className="dashboard-preview">
@@ -132,17 +124,6 @@ export function DashboardPreview({
             >
               <LayoutDashboard aria-hidden="true" />
               <span>Dashboard</span>
-            </button>
-            <button
-              type="button"
-              className={`dashboard-nav-item${activePage === 'waveforms' ? ' dashboard-nav-item-active' : ''}`}
-              aria-current={activePage === 'waveforms' ? 'page' : undefined}
-              aria-label="Live Waveforms"
-              onClick={() => onNavigate('waveforms')}
-              title="Live Waveforms"
-            >
-              <Activity aria-hidden="true" />
-              <span>Live Waveforms</span>
             </button>
           </div>
 
@@ -191,32 +172,10 @@ export function DashboardPreview({
               <ClipboardList aria-hidden="true" />
               <span>Patient Report</span>
             </button>
-            <button
-              type="button"
-              className={`dashboard-nav-item${activePage === 'scenarios' ? ' dashboard-nav-item-active' : ''}`}
-              aria-current={activePage === 'scenarios' ? 'page' : undefined}
-              aria-label="Scenarios"
-              onClick={() => onNavigate('scenarios')}
-              title="Scenarios"
-            >
-              <PanelsTopLeft aria-hidden="true" />
-              <span>Scenarios</span>
-            </button>
           </div>
 
           <div className="dashboard-nav-group">
             <span className="dashboard-nav-label">ANALYSIS</span>
-            <button
-              type="button"
-              className={`dashboard-nav-item${activePage === 'echonext' ? ' dashboard-nav-item-active' : ''}`}
-              aria-current={activePage === 'echonext' ? 'page' : undefined}
-              aria-label="EchoNext CNN"
-              onClick={() => onNavigate('echonext')}
-              title="EchoNext CNN"
-            >
-              <Brain aria-hidden="true" />
-              <span>EchoNext CNN</span>
-            </button>
             <button
               type="button"
               className={`dashboard-nav-item${activePage === 'riskengine' ? ' dashboard-nav-item-active' : ''}`}
@@ -227,17 +186,6 @@ export function DashboardPreview({
             >
               <ScanHeart aria-hidden="true" />
               <span>Risk Engine</span>
-            </button>
-            <button
-              type="button"
-              className={`dashboard-nav-item${activePage === 'fusion' ? ' dashboard-nav-item-active' : ''}`}
-              aria-current={activePage === 'fusion' ? 'page' : undefined}
-              aria-label="Fusion Layers"
-              onClick={() => onNavigate('fusion')}
-              title="Fusion Layers"
-            >
-              <Layers aria-hidden="true" />
-              <span>Fusion Layers</span>
             </button>
             <button
               type="button"
@@ -260,17 +208,6 @@ export function DashboardPreview({
             >
               <Lightbulb aria-hidden="true" />
               <span>Healthy Tips</span>
-            </button>
-            <button
-              type="button"
-              className={`dashboard-nav-item${activePage === 'simlogs' ? ' dashboard-nav-item-active' : ''}`}
-              aria-current={activePage === 'simlogs' ? 'page' : undefined}
-              aria-label="Sim Logs"
-              onClick={() => onNavigate('simlogs')}
-              title="Simulation Logs"
-            >
-              <ScrollText aria-hidden="true" />
-              <span>Sim Logs</span>
             </button>
             <button
               type="button"
@@ -322,9 +259,8 @@ export function DashboardPreview({
             <h1>{pageTitles[activePage]}</h1>
           </div>
           <div className="dashboard-topbar-actions">
-            <ScenarioMenu />
             <span className="dashboard-active-scenario" title={scenarioName}>
-              <span>Active scenario:</span>
+              <span>Source:</span>
               <strong>{scenarioName}</strong>
             </span>
             <button
@@ -335,7 +271,7 @@ export function DashboardPreview({
               <Eye aria-hidden="true" />
               <span>Patient Overview</span>
             </button>
-            <span className={`dashboard-risk-pill dashboard-risk-pill-${riskLevel}`}>
+            <span className={`dashboard-risk-pill dashboard-risk-pill-${riskLevel ?? 'none'}`}>
               <span className="dashboard-risk-pill-dot" aria-hidden="true" />
               {riskLabel}
             </span>
@@ -354,45 +290,47 @@ export function DashboardPreview({
           </div>
         </header>
 
-        {!['echonext', 'riskengine', 'fusion', 'heart3d', 'healthytip', 'simlogs', 'history', 'info'].includes(activePage) && (
+        {!needsReport && !['riskengine', 'heart3d', 'healthytip', 'history', 'info'].includes(activePage) && (
           <PatientHeroScenario showScenario={false} />
         )}
 
-        {activePage === 'echonext' ? (
-          <EchoNextPreview />
+        {needsReport ? (
+          <main className="dashboard-content">
+            <section className="dashboard-no-report">
+              <h2>Upload a report to see your dashboard</h2>
+              <p>
+                Everything in the dashboard comes from the reports you upload: your values, the risk result and the 3D heart.
+                Nothing is filled in from examples or simulations.
+              </p>
+              <button type="button" className="dashboard-button dashboard-button-primary" onClick={onOpenUpload}>
+                <UploadCloud aria-hidden="true" />
+                <span>Upload Report</span>
+              </button>
+            </section>
+          </main>
         ) : activePage === 'riskengine' ? (
           <RiskEnginePreview />
-        ) : activePage === 'fusion' ? (
-          <FusionLayersPreview />
         ) : activePage === 'heart3d' ? (
           <HeartVisualizationPreview />
         ) : activePage === 'healthytip' ? (
           <HealthyTipsPreview />
-        ) : activePage === 'simlogs' ? (
-          <SimLogsPreview />
         ) : activePage === 'history' ? (
           <HistoryPreview entries={visitHistory} />
         ) : activePage === 'info' ? (
           <InfoPreview />
-        ) : activePage === 'waveforms' ? (
-          <LiveWaveformsPreview />
         ) : activePage === 'patient-profile' ? (
-          <main className="profile-page-content">
-            <PatientProfilePage />
-          </main>
+          <ReportProfilePreview />
         ) : activePage === 'lab-report' ? (
           <LabReportPreview />
         ) : activePage === 'patient-report' ? (
           <PatientReportPreview onOpenUpload={onOpenUpload} onOpenFullReport={() => onNavigate('patient-report-full')} />
         ) : activePage === 'patient-report-full' ? (
           <main className="dashboard-content patient-report-full-content">
-            <button type="button" className="dashboard-button dashboard-button-secondary patient-report-back" onClick={() => onNavigate('patient-report')}>
+            <button type="button" className="dashboard-button dashboard-button-secondary patient-report-back print-hide" onClick={() => onNavigate('patient-report')}>
               ← Back to patient summary
             </button>
-            <PatientReportPage />
+            <ReportOnlyFullReport />
           </main>
-        ) : activePage === 'scenarios' ? (
-          <ScenarioPreview />
         ) : (
           <main className="dashboard-content dashboard-overview-content">
             <div className="dashboard-overview-grid">
@@ -408,13 +346,8 @@ export function DashboardPreview({
                 <HeartOverviewModule onOpenFullView={() => onNavigate('heart3d')} />
               </div>
               <div className="dashboard-overview-secondary">
-                <div className="dashboard-widget-trend">
-                  <RiskTrendSection />
-                </div>
-                <div className="dashboard-widget-disease">
-                  <DiseaseRiskSection />
-                </div>
                 <DashboardClinicalFindings />
+                <ReportContentsCard />
               </div>
             </div>
           </main>

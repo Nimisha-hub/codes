@@ -38,7 +38,8 @@ export function CadModelCard({ result, drivesStage, overriddenBy, ageFromBand, l
 
       {probability === null ? (
         <div style={{ padding: 10, borderRadius: 9, background: C.box, fontSize: 13, color: C.ink }}>
-          <strong>No result:</strong> {reason}. The heart uses the risk factors instead.
+          <strong>No result:</strong> {reason}.{' '}
+          {overriddenBy ? `The heart follows ${overriddenBy} instead.` : 'The heart uses the risk factors instead.'}
         </div>
       ) : (
         <>

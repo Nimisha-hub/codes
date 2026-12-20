@@ -7,6 +7,8 @@ interface PatientHeaderProps {
   theme: 'light' | 'dark';
   onToggleTheme: () => void;
   showThemeToggle: boolean;
+  /** no consent yet: upload and the dashboard stay disabled */
+  locked: boolean;
 }
 
 export function PatientHeader({
@@ -15,7 +17,9 @@ export function PatientHeader({
   theme,
   onToggleTheme,
   showThemeToggle,
+  locked,
 }: PatientHeaderProps) {
+  const lockedTitle = 'Tick the patient consent box first';
   const [imgError, setImgError] = useState(false);
 
   return (
@@ -62,7 +66,8 @@ export function PatientHeader({
           className="overview-btn-ghost"
           id="btn-patient-upload-report"
           aria-label="Upload report"
-          title="Upload report"
+          title={locked ? lockedTitle : 'Upload report'}
+          disabled={locked}
         >
           <UploadCloud style={{ width: 15, height: 15 }} />
           <span>Upload Report</span>
@@ -73,7 +78,8 @@ export function PatientHeader({
           className="overview-btn-filled"
           id="btn-open-dashboard"
           aria-label="Open dashboard"
-          title="Open dashboard"
+          title={locked ? lockedTitle : 'Open dashboard'}
+          disabled={locked}
         >
           <span>Open Dashboard</span>
           <ArrowRight style={{ width: 14, height: 14 }} />

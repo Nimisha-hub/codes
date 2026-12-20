@@ -1,30 +1,25 @@
-import { useSimStore } from '@/store/simStore';
 import { Info } from 'lucide-react';
-import { CAD_BANDS } from '@/ml/cadModel';
+import { bandTokens, formatChance, useReportView } from '@/features/reportView';
 
 export function RiskScoreHero() {
-  const riskResult = useSimStore((s) => s.riskResult);
-  const activeProfile = useSimStore((s) => s.activeProfile);
-  const uploadedReport = useSimStore((s) => s.uploadedReport);
-  const hasAppliedReport = uploadedReport?.status === 'applied';
-
-  // The trained CAD model's chance of CAD (store: riskResult.score = P x 100)
-  const score = Math.max(0, Math.min(100, Math.round(riskResult?.score ?? 0)));
-  const fromModel = riskResult?.source === 'cad-model';
-
-  // Same bands as the rest of the dashboard (CAD_BANDS: under 20 / 20-49 / 50+)
-  const isHigh = score >= CAD_BANDS.high * 100;
-  const isMod = !isHigh && score >= CAD_BANDS.moderate * 100;
-  const bandLabel = isHigh ? 'High Risk' : isMod ? 'Moderate Risk' : 'Low Risk';
-  const bandColor = isHigh ? 'var(--risk-high)' : isMod ? 'var(--risk-mod)' : 'var(--risk-low)';
-  const bandBg = isHigh ? 'var(--risk-high-bg)' : isMod ? 'var(--risk-mod-bg)' : 'var(--risk-low-bg)';
-  const bandBorder = isHigh ? 'var(--risk-high-border)' : isMod ? 'var(--risk-mod-border)' : 'var(--risk-low-border)';
+  // Report values only (features/reportView): a report finding that already answers the CAD
+  // question, else the trained model's estimate, else "not enough data in your report".
+  const { headline, assumed } = useReportView();
+  const isModel = headline.kind === 'model';
+  const band = headline.kind === 'none' || headline.kind === 'insufficient' ? undefined : headline.band;
+  const score = isModel ? Math.max(0, Math.min(100, Math.round(headline.probability * 100))) : 0;
+  const tokens = bandTokens(band);
+  const bandLabel = band ? `${band} Risk` : 'No result';
+  const bandColor = tokens.color;
+  const bandBg = tokens.bg;
+  const bandBorder = tokens.border;
 
   // Circular progress ring geometry
   const radius = 54;
   const strokeWidth = 9;
   const circumference = 2 * Math.PI * radius; // ~339.29
-  const offset = circumference - (score / 100) * circumference;
+  const ringFraction = isModel ? score / 100 : band ? 1 : 0;
+  const offset = circumference - ringFraction * circumference;
 
   return (
     <section className="overview-card overview-risk-score-card" id="card-risk-score" aria-labelledby="risk-score-title">
@@ -64,11 +59,11 @@ export function RiskScoreHero() {
 
           {/* Centered Percentage and Label */}
           <div className="overview-risk-center-content">
-            <span className="overview-risk-percentage" style={{ color: 'var(--t1)' }}>
-              {score}%
+            <span className="overview-risk-percentage" style={{ color: 'var(--t1)', ...(isModel && (headline.probability >= 0.995 || headline.probability < 0.005) ? { fontSize: '0.78em' } : {}) }}>
+              {isModel ? formatChance(headline.probability) : band ? '!' : '—'}
             </span>
             <span className="overview-risk-center-label">
-              RISK SCORE
+              {isModel ? 'CAD RISK' : band ? 'IN REPORT' : 'NO RESULT'}
             </span>
           </div>
         </div>
@@ -93,24 +88,27 @@ export function RiskScoreHero() {
 
       <div className="overview-risk-text-section">
         <h3 className="overview-risk-meaning-heading" id="risk-score-title">
-          Estimated risk
+          {headline.kind === 'none' ? 'Estimated risk' : headline.title}
         </h3>
-
         <p className="overview-risk-meaning-p">
-          {fromModel
-            ? 'Chance of coronary artery disease (50%+ narrowing of a coronary artery). Under 20% is low, 20–49% moderate, 50% or more high.'
-            : 'Lower scores indicate lower estimated cardiovascular risk.'}
+          {headline.kind === 'none' ? 'Upload a report to see a result.' : headline.detail}
         </p>
-
+        {isModel && assumed.length > 0 && (
+          <p className="overview-risk-assumed">
+            Not in your report, so assumed: {assumed.join(', ')}.
+          </p>
+        )}
         <details className="overview-risk-details">
           <summary>
             <Info className="overview-risk-info-icon" />
-            How is this estimated?
+            How is this worked out?
           </summary>
           <p>
-            {fromModel
-              ? 'A trained model estimates it from age, sex, blood pressure, heart rate, blood sugar, triglycerides, smoking, family history and chest pain. It was trained on patients referred for angiography, so it reads higher than for the general population. Research prototype, not a diagnosis.'
-              : 'This simulation uses available readings, lab results and patient information. It is not a diagnosis.'}
+            Everything here comes from the report you uploaded. A trained model estimates the chance of coronary
+            artery disease from age, sex, blood pressure, heart rate, fasting glucose, triglycerides, high blood pressure,
+            diabetes, smoking, family history and chest pain. It was trained on patients referred for angiography, so it
+            reads higher than for the general population. When your report already shows significant narrowing or known
+            heart disease, that finding is shown instead. Research prototype, not a diagnosis.
           </p>
         </details>
       </div>

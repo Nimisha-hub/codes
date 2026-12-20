@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSimStore } from '../../store/simStore';
+import { formatChance, useReportView } from '../../features/reportView';
 import { LEAD_NAMES } from '../../ml/echonextResNet34';
 import type { LeadName } from '../../ml/echonextResNet34';
 import type { PhysiologicalSnapshot } from '../../fusion';
@@ -271,119 +272,80 @@ const riskRows: {
 ];
 
 export function RiskEnginePreview() {
-  const rawSnapshot = useSimStore(s => s.snapshot);
-  const labInputs = useSimStore(s => s.labInputs);
-  // the engine scores measured lipids when there are any (see usePipeline), so show those
-  const snapshot = rawSnapshot && labInputs.trigsManuallySet
-    ? { ...rawSnapshot, totalCholesterol: labInputs.totalCholesterol, triglycerides: labInputs.triglycerides }
-    : rawSnapshot;
-  const riskResult = useSimStore(s => s.riskResult);
-  const cad = useSimStore(s => s.cadResult);
-  const fromModel = riskResult?.source === 'cad-model';
-  // the rule engine's own score (the main score is the trained model's when it has one)
-  const ruleScore = riskResult ? (riskResult.ruleScore ?? riskResult.score) : undefined;
-  const ruleBand = riskResult ? (riskResult.ruleBand ?? riskResult.band) : undefined;
+  // Report values only (features/reportView). The rule-based score ran on the simulator's
+  // sensor readings, not the patient's, so it is not shown here.
+  const { headline, cad, modelInputs } = useReportView();
+  const isModel = headline.kind === 'model';
+  const band = headline.kind === 'none' || headline.kind === 'insufficient' ? undefined : headline.band;
+  const SOURCE_LABEL = { report: 'From your report', typical: 'Not in report: typical value', 'assumed-no': 'Not in report: counted as no' } as const;
 
   return (
-    <main className="analysis-page">
+    <main className="dashboard-content analysis-page">
       <PageHeader
-        eyebrow="ANALYSIS · RISK MODELS"
-        title="Coronary artery disease risk engine"
-        description="The trained model behind the main score, and the rule-based score kept as a breakdown."
+        eyebrow="ANALYSIS · RISK MODEL"
+        title="Coronary artery disease risk"
+        description="The result at the top of your dashboard, and exactly which values from your report it used."
       />
 
       <section className="analysis-card risk-summary">
         <div>
-          <span className="analysis-eyebrow">TRAINED CAD MODEL · MAIN SCORE</span>
-          <strong className="risk-score-number">{fromModel ? `${riskResult!.score}%` : '—'}</strong>
-          <span className={`risk-band-label risk-band-${(riskResult?.band ?? 'Low').toLowerCase()}`}>
-            {fromModel ? `${riskResult!.band} risk` : riskResult ? 'No model result' : 'Waiting for readings'}
+          <span className="analysis-eyebrow">{isModel ? 'TRAINED CAD MODEL' : 'RESULT'}</span>
+          <strong className="risk-score-number">{isModel ? formatChance(headline.probability) : band ? '!' : '—'}</strong>
+          <span className={`risk-band-label risk-band-${(band ?? 'Low').toLowerCase()}`}>
+            {band ? `${band} risk` : headline.kind === 'none' ? 'No report yet' : 'No result'}
           </span>
         </div>
         <p>
-          Chance of coronary artery disease (50%+ narrowing on angiography), from a logistic regression trained on{' '}
-          {CAD_MODEL_INFO.patients} angiography patients (held-out ROC-AUC {CAD_MODEL_INFO.heldoutAuroc.toFixed(2)}). Under 20% is low,
-          20–49% moderate, 50% or more high. Research prototype, not a diagnosis.
+          {headline.kind === 'none' ? 'Upload a report to see a result.' : headline.detail}{' '}
+          {isModel && (
+            <>
+              The model is a logistic regression trained on {CAD_MODEL_INFO.patients} angiography patients (held-out ROC-AUC{' '}
+              {CAD_MODEL_INFO.heldoutAuroc.toFixed(2)}). Research prototype, not a diagnosis.
+            </>
+          )}
         </p>
       </section>
 
-      {cad && (
+      {isModel && cad && (cad.raising.length > 0 || cad.lowering.length > 0) && (
         <section className="analysis-card model-factors">
-          {cad.probability === null ? (
-            <p className="analysis-empty">
-              No model result: {cad.reason}. The main score uses the rule-based score below instead.
-            </p>
-          ) : (
-            <>
-              {cad.raising.length > 0 && (
-                <p><strong className="model-factor-up">Raising it:</strong> {cad.raising.map(f => f.label).join(', ')}</p>
-              )}
-              {cad.lowering.length > 0 && (
-                <p><strong className="model-factor-down">Lowering it:</strong> {cad.lowering.map(f => f.label).join(', ')}</p>
-              )}
-              <p className="analysis-note">Compared with the average patient the model was trained on.</p>
-            </>
+          {cad.raising.length > 0 && (
+            <p><strong className="model-factor-up">Raising it:</strong> {cad.raising.map(f => f.label).join(', ')}</p>
           )}
-          {cad.filled.length > 0 && (
-            <p className="analysis-note">
-              Not given, so set to the typical value:{' '}
-              {cad.filled.map(f => `${f.label.toLowerCase()} (${Number.isInteger(f.value) ? f.value : f.value.toFixed(1)}${f.unit ? ` ${f.unit}` : ''})`).join(', ')}.
-            </p>
+          {cad.lowering.length > 0 && (
+            <p><strong className="model-factor-down">Lowering it:</strong> {cad.lowering.map(f => f.label).join(', ')}</p>
           )}
+          <p className="analysis-note">Compared with the average patient the model was trained on.</p>
         </section>
       )}
 
-      <section className="analysis-card risk-summary">
-        <div>
-          <span className="analysis-eyebrow">RULE-BASED SCORE · FOR REFERENCE</span>
-          <strong className="risk-score-number">{ruleScore ?? '—'}</strong>
-          <span className={`risk-band-label risk-band-${(ruleBand ?? 'Low').toLowerCase()}`}>
-            {ruleBand ? `${ruleBand} risk` : 'Waiting for readings'}
-          </span>
-        </div>
-        <p>INTERHEART-referenced weights on the simulator's normalized readings (0–100). Self-defined weights, not validated; the table below breaks it down.</p>
-      </section>
-      <div className="analysis-card risk-table-wrap">
-        {riskResult ? (
+      {modelInputs.length > 0 && (
+        <div className="analysis-card risk-table-wrap">
           <table className="risk-table">
             <thead>
               <tr>
-                <th>Parameter</th>
-                <th>Current value</th>
-                <th>Normalized</th>
-                <th>Weight</th>
-                <th>Points</th>
+                <th>Model input</th>
+                <th>Value used</th>
+                <th>Where it came from</th>
               </tr>
             </thead>
             <tbody>
-              {riskRows.map(row => {
-                const raw = riskResult.rawContributions[row.key];
-                const contribution = riskResult.contributions[row.key];
-                return (
-                  <tr key={row.key}>
-                    <th scope="row">{row.label}</th>
-                    <td>{row.value(snapshot)}</td>
-                    <td>
-                      <div className="risk-normalized">
-                        <span>{(raw / 100).toFixed(2)}</span>
-                        <div className="analysis-meter">
-                          <span className="analysis-meter-fill analysis-tone-accent" style={{ width: `${raw}%` }} />
-                        </div>
-                      </div>
-                    </td>
-                    <td>{WEIGHTS[row.key].toFixed(2)}</td>
-                    <td className="risk-points">{contribution}</td>
-                  </tr>
-                );
-              })}
+              {modelInputs.map(row => (
+                <tr key={row.key}>
+                  <th scope="row">{row.label}</th>
+                  <td>{row.value}</td>
+                  <td className={`model-input-source model-input-${row.source}`}>{SOURCE_LABEL[row.source]}</td>
+                </tr>
+              ))}
             </tbody>
           </table>
-        ) : (
-          <p className="analysis-empty">No live risk result is available yet. Contributions will appear when sensor readings are active.</p>
-        )}
-      </div>
-      {riskResult && (
-        <p className="analysis-note">Weighted values are rounded for display; the rule-based total may differ by one point.</p>
+          <p className="analysis-note">
+            {headline.kind === 'insufficient'
+              ? `No result: ${cad?.reason}. The model needs age and can fill at most 3 blank values.`
+              : isModel
+                ? 'Up to 3 blank values are filled with the typical value of the patients the model was trained on.'
+                : 'Shown for reference: your report’s finding is used instead of the model.'}
+          </p>
+        </div>
       )}
     </main>
   );
