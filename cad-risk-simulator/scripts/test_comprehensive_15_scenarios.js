@@ -279,6 +279,10 @@ async function runComprehensiveTests() {
 
   // ── Scenario 10: Upload initiated from Patient Overview ────────────────────
   console.log('\n--- Scenario 10: Upload Initiated from Patient Overview ---');
+  // the store keeps the anonymous patient ID in session storage through window, as in the
+  // browser (set only from here: a window makes the PDF library take its browser path)
+  const hadWindow = typeof globalThis.window !== 'undefined';
+  if (!hadWindow) globalThis.window = globalThis;
   // Reset store to known state
   useSimStore.setState({
     uploadedReport: null,
@@ -321,8 +325,10 @@ async function runComprehensiveTests() {
     stateAfterOverview.cac === 380 &&
     stateAfterOverview.fai === -88 &&
     stateAfterOverview.bpMode === 'manual' &&
-    sessionStorage.getItem('arohan_patient_id') === 'PT-9982',
-    'Patient Overview upload correctly updates labInputs, params, cac, fai, locks bpMode to manual, and saves arohan_patient_id in sessionStorage'
+    // the report's own ID is removed on submit (consent): an anonymous ID is stored instead
+    /^ANON-[A-Z0-9]{6}$/.test(sessionStorage.getItem('arohan_patient_id') ?? '') &&
+    stateAfterOverview.uploadedReport?.patientId === sessionStorage.getItem('arohan_patient_id'),
+    'Patient Overview upload correctly updates labInputs, params, cac, fai, locks bpMode to manual, and stores an anonymous patient ID (not the report\'s PT-9982) in sessionStorage'
   );
 
   // ── Scenario 11: Upload initiated from Dashboard ──────────────────────────
@@ -399,7 +405,7 @@ async function runComprehensiveTests() {
   // ── Scenario 14: Refresh behavior and persistence design ─────────────────
   console.log('\n--- Scenario 14: Refresh Persistence & Cleanup Behavior ---');
   const storedId = sessionStorage.getItem('arohan_patient_id');
-  const initialCheck = storedId === 'PT-9982';
+  const initialCheck = /^ANON-[A-Z0-9]{6}$/.test(storedId ?? ''); // anonymous ID, never the report's
 
   // Now test clearReport
   useSimStore.getState().clearReport();
@@ -414,6 +420,8 @@ async function runComprehensiveTests() {
     clearedStorage === null,
     'Patient ID persists in sessionStorage during session; clearReport correctly wipes uploadedReport and purges arohan_patient_id'
   );
+
+  if (!hadWindow) delete globalThis.window;
 
   // ── Scenario 15: Failed extraction does not fabricate or erase measurements
   console.log('\n--- Scenario 15: Non-Fabrication and Non-Erasure Verification ---');

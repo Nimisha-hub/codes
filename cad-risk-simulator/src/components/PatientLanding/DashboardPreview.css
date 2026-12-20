@@ -3811,3 +3811,32 @@
 .patient-report-back {
   justify-self: start;
 }
+
+/* Phones: keep the top bar to what fits, and let the patient strip wrap */
+@media (max-width: 560px) {
+  .dashboard-eyebrow,
+  .dashboard-heading-divider,
+  .dashboard-time {
+    display: none;
+  }
+  .dashboard-heading h1 {
+    font-size: 14px;
+  }
+  .dashboard-topbar {
+    position: static;
+  }
+  .overview-patient-strip {
+    height: auto;
+    padding: 8px 14px;
+  }
+  .overview-patient-strip-left {
+    row-gap: 6px;
+    column-gap: 12px;
+  }
+}
+
+/* the workspace is a scrolling flex column: the top bar and patient strip keep their height */
+.dashboard-workspace > .dashboard-topbar,
+.dashboard-workspace > .overview-patient-strip {
+  flex-shrink: 0;
+}

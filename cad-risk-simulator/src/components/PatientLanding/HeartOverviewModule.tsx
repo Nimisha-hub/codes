@@ -15,8 +15,11 @@ interface HeartOverviewModuleProps {
 export function HeartOverviewModule({ onOpenFullView }: HeartOverviewModuleProps) {
   // The stage follows the report (features/reportView → the 3D heart's own progression):
   // CT narrowing or calcium score first, else the model's estimate, else report risk factors.
-  const { fields, heartInputs } = useReportView();
-  const anim = useMemo(() => animAt(buildProgression(heartInputs).current), [heartInputs]);
+  const { fields, heartInputs, headline } = useReportView();
+  const progression = useMemo(() => buildProgression(heartInputs), [heartInputs]);
+  const anim = animAt(progression.current);
+  // no scan finding and no model result: the stage comes from the few risk factors present
+  const limitedData = headline.kind === 'insufficient' && progression.basis === 'risk-factors';
   const heartRate = fields.heartRate ?? DEFAULT_ANIMATION_HR;
   const sync = useRef({ cycles: 0, phase: 0, beat: 0, atrial: 0, stenosis: 0 });
   const level = {
@@ -67,7 +70,7 @@ export function HeartOverviewModule({ onOpenFullView }: HeartOverviewModuleProps
 
       <div className="overview-heart-readings">
         <div>
-          <span>Stage</span>
+          <span>Stage{limitedData ? ' (from limited data)' : ''}</span>
           <strong>{anim.stageName}</strong>
         </div>
         <div>

@@ -67,7 +67,9 @@ export function deidentifyReport(report: UploadedReport, anonymousId: string): U
     extractedFields: report.extractedFields ? { ...fields, patientId: anonymousId } : undefined,
     parameterDetails: report.parameterDetails
       ?.filter((d) => d.fieldKey !== 'patientName' && d.fieldKey !== 'patientId')
-      .map((d) => ({ ...d, sourceFile: d.sourceFile ? 'Uploaded report' : undefined })),
+      // the text each value was read from can hold the name or ID ("Mrs. X is a known case of
+      // hypertension"): it is only needed in the upload box before Apply, so it goes too
+      .map((d) => ({ ...d, sourceFile: d.sourceFile ? 'Uploaded report' : undefined, rawSnippet: undefined })),
     summaryNote: undefined,
   };
 }
