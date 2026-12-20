@@ -115,8 +115,9 @@ export function buildReportView(s: ViewSlice): ReportView {
         const given = (inputs as Record<string, number | undefined>)[f.key];
         const blank = cad.filled.find((x) => x.key === f.key);
         const histField = HISTORY_FIELD[f.key];
-        // diabetes also counts as reported when HbA1c or fasting glucose is in the diabetic range
-        const fromLabs = f.key === 'diabetes' && given === 1 && fields.diabetes === undefined;
+        // diabetes not stated: the report's HbA1c / fasting glucose answer it (diabetic range = yes)
+        const fromLabs =
+          f.key === 'diabetes' && fields.diabetes === undefined && (fields.hba1c !== undefined || fields.fastingGlucose !== undefined);
         const source: ModelInput['source'] = blank
           ? 'typical'
           : histField && fields[histField] === undefined && !fromLabs

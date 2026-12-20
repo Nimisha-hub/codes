@@ -1,6 +1,6 @@
 # Full-coverage synthetic report
 
-One invented patient (Mrs. Meera Nair, 58, female) with **every value the report reader extracts** (26 fields), plus three tests the CVD model does not use. The patient, lab, doctor and ID are fictional. This is not a real medical report.
+One invented patient (Mrs. Meera Nair, 58, female) with **every value the report reader extracts** (26 fields), a clinical history section (hypertension, non-smoker, no family history of heart disease, atypical chest pain), plus three tests the CVD model does not use. The patient, lab, doctor and ID are fictional. This is not a real medical report.
 
 | File | What it tests |
 |---|---|
@@ -19,32 +19,29 @@ One invented patient (Mrs. Meera Nair, 58, female) with **every value the report
 From `cad-risk-simulator/`:
 
 ```
-npx tsx scripts/test_full_report.mts          # text + PDF (about 86 checks)
+npx tsx scripts/test_full_report.mts          # text + PDF (about 130 checks)
 npx tsx scripts/test_full_report.mts --ocr    # also the scanned image (downloads OCR data once)
 npx tsx scripts/test_full_report.mts --images # also the 7 photo / scan versions
 ```
 
-With `--images`, every image must give **no wrong values**: a value OCR can't read is listed as missed (the model then uses a typical value and says so), but a misread number fails the test. Each image must also give at least 80% of the fields.
+With `--images`, every image must give **no wrong values**: a value OCR can't read is listed as missed (the model then uses a typical value and says so), but a misread number fails the test. Each image must also give at least 80% of the fields, or say that it is too unclear: OCR that garbles a lab value's unit ("216 ng/ar") has usually garbled its digits too, so those values are left out and the upload box asks for a sharper photo or the PDF.
 
-It runs the files through the same reader functions the upload box uses. It checks all 26 fields, that nothing extra is read, the report date, and that creatinine, haemoglobin and TSH are listed as unmapped. It also runs the merge step behind "Apply" and checks that all values survive, with no discrepancies and no different-patient warning. Then it checks that Arjun's report is flagged as a different patient, and that the repeat report raises one cholesterol discrepancy. The exit code is 1 if anything fails.
+It runs the files through the same reader functions the upload box uses. It checks all 26 fields and the 4 history items, that nothing extra is read, the report date, and that creatinine, haemoglobin and TSH are listed as unmapped. It also runs the merge step behind "Apply" and checks that all values survive, with no discrepancies and no different-patient warning. Then it checks that Arjun's report is flagged as a different patient, and that the repeat report raises one cholesterol discrepancy. Finally it applies the report and checks what the dashboard shows: the headline (CAD shown in the report), the model's own estimate (60.9%, the same as the Python model), that all 11 model inputs come from the report, and the 3D heart's stage. The exit code is 1 if anything fails.
 
 ## Manual check on the website
 
-On the landing page, tick the **Patient consent** box (upload stays locked until you do), then upload `full_test_report.pdf` (or the PNG), click **Upload & Analyze**, then **Apply to Patient Assessment**. Start from a fresh page load: the profile values that aren't in a report (smoking, family history, chest pain and so on) affect the risk %.
+On the landing page, tick the **Patient consent** box (Upload Report and Open Dashboard stay disabled until you do), then upload `full_test_report.pdf` (or the PNG), click **Upload & Analyze**, then **Apply to Patient Assessment**. Everything the dashboard shows comes from the report.
 
 | Where | What it should show |
 |---|---|
-| Upload box | "Patient: Meera Nair", values listed with ApoA1 134; unmapped: Serum Creatinine, Hemoglobin (CBC), TSH; Apply enabled; no red warning |
-| Patient Overview (landing) | Patient ID SYN-2026-0458 · Age 50-59 · Gender **Female** · **36% Moderate Risk** · CAC 186 · FAI -68.0 · HR 84 |
-| Dashboard | Same header and 36% · BP about 148/92 (the live value moves by about 1 mmHg) · heart preview "Stenosis grade 50-70%" · key findings TC 236, LDL 152, HDL 41, TG 214, ApoB 128, Lp(a) 62 · "Recent Risk Trend" from recorded readings |
-| Patient Profile | Name Meera Nair · Sex Female · BMI 29.4 · Age shows 55 (the profile only stores the 50-59 band; the model uses 58) |
-| Lab Report | TC 236 · HDL 41 · TG 214 · Lp(a) 62 · FAI -68 · CAC 186 · LDL 152 (reported) · ApoB 128 (reported) · ApoA1 134 · ApoB/ApoA1 0.96 (reported) · hs-CRP 3.8 · HbA1c 6.4 · fasting glucose 118 · post-meal glucose 176 · stenosis 50–70% · plaque mixed · location LAD, LCX. **Manual entry** opens the entry panel with these values |
-| Risk Engine | Trained CAD model **36%** Moderate, with what raises and lowers it · rule-based score shown separately "for reference" · Metabolic / vascular row `…/… mmHg · 236 mg/dL` (measured, not the PPG estimate) |
-| 3D Heart | Meera Nair · 50-59 · female · **Stage 2: Moderate narrowing** (CT angiogram grade takes priority); the narrowing tag climbs to **60%** over about 6 seconds; CAD Model card 36% |
-| Patient Report | Chance of CAD 36% · Moderate risk · trained model · Sex Female. **Open full report (PDF)**: mixed plaque in LAD, LCX · CAC 186 · BP 148/92 · BMI 29.4 · hs-CRP 3.8 · LDL 152 · HbA1c 6.4 · ApoB 128 |
-| Risk % (landing, dashboard, Risk Engine, heart card, report) | The same number everywhere. With a fresh page: **36%, Moderate** |
-
-After loading any preset (Scenario menu), the report is cleared: the Lab Report shows **Not reported** for ApoA1, hs-CRP, glucose and the CT values, ApoB is **estimated**, the patient ID changes, and the overview goes back to "Upload a report".
+| Upload box | "Patient: Meera Nair", values listed with ApoA1 134 and the history items; unmapped: Serum Creatinine, Hemoglobin (CBC), TSH; Apply enabled; no red warning |
+| Patient Overview (landing) | Patient ID **ANON-…** (name and UHID removed) · Age 58 years · Gender Female · headline **Coronary artery disease shown in your report**, High · From your report: BP 148/92, HR 84, BMI 29.4, CAC 186, narrowing 50–69%, FAI -68.0 · Blood tests: TC 236, LDL 152, HDL 41, TG 214, fasting glucose 118, HbA1c 6.4, ApoB 128, Lp(a) 62, hs-CRP 3.8 · Read from your report: history High blood pressure Yes, Smoking Never smoked, Family history No, Chest pain Atypical; found, not used: creatinine, haemoglobin, TSH |
+| Dashboard | The same, plus the 3D heart preview at **Moderate narrowing**, "Narrowing in report 50–69%", heart rate 84 |
+| Patient Profile | Anonymous ID · 58 years · Female · BMI 29.4 · history as above; Diabetes "Not in report" (the model reads it from HbA1c and glucose) |
+| Lab Report | TC 236 · LDL 152 · HDL 41 · TG 214 · non-HDL 195 (calculated) · VLDL 43 · ApoB 128 · ApoA1 134 · ApoB/ApoA1 0.96 · Lp(a) 62 · fasting glucose 118 · post-meal glucose 176 · HbA1c 6.4 · hs-CRP 3.8 · BP 148/92 · HR 84 · BMI 29.4 · CAC 186 · narrowing 50–69% · plaque mixed, LAD, LCX · FAI -68.0 |
+| Risk Engine | Result **High risk**, "Coronary artery disease shown in your report" · model inputs table: all 11 **From your report** (hypertension Yes, diabetes No from blood sugar, smoker No, family history No, typical chest pain No) |
+| 3D Heart | **Stage 2: Moderate narrowing** (set by the CT grade) · CAD Model card **61%**, "not used for the stage: the narrowing in your report takes priority" |
+| Patient Report | Result "From report", High risk · BP 148/92 · HR 84 · BMI 29.4. **Open full report (PDF)**: the values table, the heart stage, the model inputs and next steps (LDL 160 or more not triggered; triglycerides 214, BP 148/92 and BMI 29.4 flagged) |
 
 Two extra checks:
 - Upload `full_test_report.pdf` and `other_patient_report.txt` together: a red "different patients" warning naming Meera Nair and Arjun Shetty should appear, and Apply should be disabled.

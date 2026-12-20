@@ -3,6 +3,10 @@ Patient Name : Mrs. Meera Nair                  Age/Sex : 58 Y / F
 UHID : SYN-2026-0458                            Report Date : 14/12/2026
 Ref. By : Dr. A. Kumar (fictional)
 
+CLINICAL HISTORY
+K/C/O hypertension on amlodipine. Non-smoker.
+No family history of heart disease. Complaints of atypical chest pain.
+
 VITALS
 Blood Pressure                148/92     mmHg
 Heart Rate                    84         bpm

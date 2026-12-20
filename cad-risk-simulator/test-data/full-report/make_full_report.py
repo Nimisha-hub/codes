@@ -1,7 +1,8 @@
 """Builds the full-coverage synthetic report used by scripts/test_full_report.mts.
 
-One invented patient, every field the report reader extracts (26), in a realistic
-Indian lab layout: reference ranges beside each result, a combined Age/Sex field,
+One invented patient, every field the report reader extracts (26 values plus 4 history
+items), in a realistic Indian lab layout: a clinical history section, reference ranges
+beside each result, a combined Age/Sex field,
 a title before the name, a CT angiography page, and tests the model does not use
 (they must be listed as unmapped, never assigned to a model field).
 
@@ -34,6 +35,10 @@ HEADER = [
 ]
 
 LAB_PAGE = HEADER + [
+    "CLINICAL HISTORY",
+    "K/C/O hypertension on amlodipine. Non-smoker.",
+    "No family history of heart disease. Complaints of atypical chest pain.",
+    "",
     "VITALS",
     "Blood Pressure                148/92     mmHg",
     "Heart Rate                    84         bpm",
@@ -105,6 +110,11 @@ EXPECTED = {
     "plaqueType": "mixed",
     "plaqueLocation": ["LAD", "LCX"],
     "stenosisSeverity": "50-70%",
+    # stated history (diabetes is not stated: HbA1c 6.4 and glucose 118 are below the cut-offs)
+    "hypertension": True,
+    "smoking": "never",
+    "familyHistoryCAD": False,
+    "chestPain": "atypical",
 }
 EXPECTED_UNMAPPED = ["Serum Creatinine", "Hemoglobin", "TSH"]
 EXPECTED_REPORT_DATE = "14/12/2026"
