@@ -1,0 +1,438 @@
+{
+ "CA01_cath_tvd.pdf": {
+  "kind": "Invasive coronary angiogram",
+  "fields": {
+   "age": 62,
+   "sex": "male",
+   "stenosisSeverity": ">70%",
+   "plaqueLocation": [
+    "LAD",
+    "LCX",
+    "RCA"
+   ]
+  },
+  "heartStage": "Severe narrowing",
+  "modelResult": false,
+  "note": "no blood pressure, heart rate or lipids in the report, so too little for the model"
+ },
+ "CA01_cath_tvd__photo.jpg": {
+  "kind": "Invasive coronary angiogram",
+  "fields": {
+   "age": 62,
+   "sex": "male",
+   "stenosisSeverity": ">70%",
+   "plaqueLocation": [
+    "LAD",
+    "LCX",
+    "RCA"
+   ]
+  },
+  "heartStage": "Severe narrowing",
+  "modelResult": false,
+  "note": "no blood pressure, heart rate or lipids in the report, so too little for the model"
+ },
+ "CA02_cath_normal.pdf": {
+  "kind": "Invasive coronary angiogram",
+  "fields": {
+   "age": 50,
+   "sex": "female",
+   "stenosisSeverity": "none"
+  },
+  "heartStage": "Healthy",
+  "modelResult": false,
+  "note": "no blood pressure, heart rate or lipids in the report, so too little for the model"
+ },
+ "CA02_cath_normal__photo.jpg": {
+  "kind": "Invasive coronary angiogram",
+  "fields": {
+   "age": 50,
+   "sex": "female",
+   "stenosisSeverity": "none"
+  },
+  "heartStage": "Healthy",
+  "modelResult": false,
+  "note": "no blood pressure, heart rate or lipids in the report, so too little for the model"
+ },
+ "CD01_carotid.pdf": {
+  "kind": "Carotid Doppler",
+  "fields": {
+   "age": 64,
+   "sex": "male"
+  },
+  "heartStage": "Healthy",
+  "modelResult": false,
+  "note": "carotid, not coronary: no coronary stenosis or plaque; no blood pressure, heart rate or lipids in the report, so too little for the model"
+ },
+ "CD01_carotid__photo.jpg": {
+  "kind": "Carotid Doppler",
+  "fields": {
+   "age": 64,
+   "sex": "male"
+  },
+  "heartStage": "Healthy",
+  "modelResult": false,
+  "note": "carotid, not coronary: no coronary stenosis or plaque; no blood pressure, heart rate or lipids in the report, so too little for the model"
+ },
+ "CT01_ccta_normal.pdf": {
+  "kind": "CT coronary angiography",
+  "fields": {
+   "age": 44,
+   "sex": "male",
+   "heartRate": 62,
+   "cac": 0,
+   "stenosisSeverity": "none"
+  },
+  "heartStage": "Healthy",
+  "modelResult": true
+ },
+ "CT01_ccta_normal__photo.jpg": {
+  "kind": "CT coronary angiography",
+  "fields": {
+   "age": 44,
+   "sex": "male",
+   "heartRate": 62,
+   "cac": 0,
+   "stenosisSeverity": "none"
+  },
+  "heartStage": "Healthy",
+  "modelResult": true
+ },
+ "CT02_ccta_mild.pdf": {
+  "kind": "CT coronary angiography",
+  "fields": {
+   "age": 57,
+   "sex": "female",
+   "cac": 45,
+   "stenosisSeverity": "<50%",
+   "plaqueType": "non-calcified",
+   "plaqueLocation": [
+    "LAD"
+   ]
+  },
+  "heartStage": "Early plaque",
+  "modelResult": false,
+  "note": "non-obstructive; no blood pressure, heart rate or lipids in the report, so too little for the model"
+ },
+ "CT02_ccta_mild__photo.jpg": {
+  "kind": "CT coronary angiography",
+  "fields": {
+   "age": 57,
+   "sex": "female",
+   "cac": 45,
+   "stenosisSeverity": "<50%",
+   "plaqueType": "non-calcified",
+   "plaqueLocation": [
+    "LAD"
+   ]
+  },
+  "heartStage": "Early plaque",
+  "modelResult": false,
+  "note": "non-obstructive; no blood pressure, heart rate or lipids in the report, so too little for the model"
+ },
+ "CT03_ccta_severe.pdf": {
+  "kind": "CT coronary angiography",
+  "fields": {
+   "age": 66,
+   "sex": "male",
+   "cac": 612,
+   "fai": -62,
+   "stenosisSeverity": ">70%",
+   "plaqueLocation": [
+    "LAD",
+    "RCA"
+   ],
+   "plaqueType": "mixed"
+  },
+  "heartStage": "Severe narrowing",
+  "modelResult": false,
+  "note": "no blood pressure, heart rate or lipids in the report, so too little for the model"
+ },
+ "CT03_ccta_severe__photo.jpg": {
+  "kind": "CT coronary angiography",
+  "fields": {
+   "age": 66,
+   "sex": "male",
+   "cac": 612,
+   "fai": -62,
+   "stenosisSeverity": ">70%",
+   "plaqueLocation": [
+    "LAD",
+    "RCA"
+   ],
+   "plaqueType": "mixed"
+  },
+  "heartStage": "Severe narrowing",
+  "modelResult": false,
+  "note": "no blood pressure, heart rate or lipids in the report, so too little for the model"
+ },
+ "CT04_ccta_occlusion.pdf": {
+  "kind": "CT coronary angiography",
+  "fields": {
+   "age": 59,
+   "sex": "male",
+   "cac": 340,
+   "stenosisSeverity": ">70%",
+   "plaqueLocation": [
+    "LAD"
+   ]
+  },
+  "heartStage": "Severe narrowing",
+  "modelResult": false,
+  "note": "no blood pressure, heart rate or lipids in the report, so too little for the model"
+ },
+ "CT04_ccta_occlusion__photo.jpg": {
+  "kind": "CT coronary angiography",
+  "fields": {
+   "age": 59,
+   "sex": "male",
+   "cac": 340,
+   "stenosisSeverity": ">70%",
+   "plaqueLocation": [
+    "LAD"
+   ]
+  },
+  "heartStage": "Severe narrowing",
+  "modelResult": false,
+  "note": "no blood pressure, heart rate or lipids in the report, so too little for the model"
+ },
+ "CT05_calcium_score_only.pdf": {
+  "kind": "CT calcium score",
+  "fields": {
+   "age": 61,
+   "sex": "female",
+   "cac": 285
+  },
+  "heartStage": "Moderate narrowing",
+  "modelResult": false,
+  "note": "calcium 100-399 = plaque present; no blood pressure, heart rate or lipids in the report, so too little for the model"
+ },
+ "CT05_calcium_score_only__photo.jpg": {
+  "kind": "CT calcium score",
+  "fields": {
+   "age": 61,
+   "sex": "female",
+   "cac": 285
+  },
+  "heartStage": "Moderate narrowing",
+  "modelResult": false,
+  "note": "calcium 100-399 = plaque present; no blood pressure, heart rate or lipids in the report, so too little for the model"
+ },
+ "EC01_echo_normal.pdf": {
+  "kind": "Echocardiogram",
+  "fields": {
+   "age": 52,
+   "sex": "female",
+   "systolic": 128,
+   "diastolic": 82
+  },
+  "heartStage": "Healthy",
+  "modelResult": true
+ },
+ "EC01_echo_normal__photo.jpg": {
+  "kind": "Echocardiogram",
+  "fields": {
+   "age": 52,
+   "sex": "female",
+   "systolic": 128,
+   "diastolic": 82
+  },
+  "heartStage": "Healthy",
+  "modelResult": true
+ },
+ "EC02_echo_rwma.pdf": {
+  "kind": "Echocardiogram",
+  "fields": {
+   "age": 67,
+   "sex": "male"
+  },
+  "heartStage": "Healthy",
+  "modelResult": false,
+  "note": "ischaemic RWMA; known gap: signs of reduced blood flow (ischaemia) are listed as 'not used'; nothing changes the heart or the score; no blood pressure, heart rate or lipids in the report, so too little for the model"
+ },
+ "EC02_echo_rwma__photo.jpg": {
+  "kind": "Echocardiogram",
+  "fields": {
+   "age": 67,
+   "sex": "male"
+  },
+  "heartStage": "Healthy",
+  "modelResult": false,
+  "note": "ischaemic RWMA; known gap: signs of reduced blood flow (ischaemia) are listed as 'not used'; nothing changes the heart or the score; no blood pressure, heart rate or lipids in the report, so too little for the model"
+ },
+ "EG01_ecg_normal.pdf": {
+  "kind": "ECG",
+  "fields": {
+   "age": 35,
+   "sex": "female",
+   "heartRate": 76
+  },
+  "heartStage": "Healthy",
+  "modelResult": true,
+  "note": "PR interval must not be read as heart rate"
+ },
+ "EG01_ecg_normal__photo.jpg": {
+  "kind": "ECG",
+  "fields": {
+   "age": 35,
+   "sex": "female",
+   "heartRate": 76
+  },
+  "heartStage": "Healthy",
+  "modelResult": true,
+  "note": "PR interval must not be read as heart rate"
+ },
+ "EG02_ecg_ischaemia.pdf": {
+  "kind": "ECG",
+  "fields": {
+   "age": 58,
+   "sex": "male",
+   "heartRate": 88
+  },
+  "heartStage": "Healthy",
+  "modelResult": true,
+  "note": "ischaemic changes; known gap: signs of reduced blood flow (ischaemia) are listed as 'not used'; nothing changes the heart or the score"
+ },
+ "EG02_ecg_ischaemia__photo.jpg": {
+  "kind": "ECG",
+  "fields": {
+   "age": 58,
+   "sex": "male",
+   "heartRate": 88
+  },
+  "heartStage": "Healthy",
+  "modelResult": true,
+  "note": "ischaemic changes; known gap: signs of reduced blood flow (ischaemia) are listed as 'not used'; nothing changes the heart or the score"
+ },
+ "EG03_ecg_old_mi.pdf": {
+  "kind": "ECG",
+  "fields": {
+   "age": 70,
+   "sex": "male",
+   "heartRate": 64,
+   "priorCVD": true
+  },
+  "heartStage": "Moderate narrowing",
+  "modelResult": true,
+  "note": "old heart attack: read as known heart disease, so the heart shows at least moderate narrowing"
+ },
+ "EG03_ecg_old_mi__photo.jpg": {
+  "kind": "ECG",
+  "fields": {
+   "age": 70,
+   "sex": "male",
+   "heartRate": 64,
+   "priorCVD": true
+  },
+  "heartStage": "Moderate narrowing",
+  "modelResult": true,
+  "note": "old heart attack: read as known heart disease, so the heart shows at least moderate narrowing"
+ },
+ "IM01_ct_slice.png": {
+  "kind": "CT image (no report)",
+  "fields": {},
+  "heartStage": null,
+  "modelResult": null,
+  "note": "scan picture: no clinical values, so the upload box says none were found"
+ },
+ "IM02_mri_slice.png": {
+  "kind": "MRI image (no report)",
+  "fields": {
+   "heartRate": 64
+  },
+  "heartStage": "Healthy",
+  "modelResult": false,
+  "note": "scan picture: only the heart rate printed on the image (HR 64) is read; too little for the model"
+ },
+ "MR01_cmr_normal.pdf": {
+  "kind": "Cardiac MRI",
+  "fields": {
+   "age": 48,
+   "sex": "male",
+   "heartRate": 72
+  },
+  "heartStage": "Healthy",
+  "modelResult": true
+ },
+ "MR01_cmr_normal__photo.jpg": {
+  "kind": "Cardiac MRI",
+  "fields": {
+   "age": 48,
+   "sex": "male",
+   "heartRate": 72
+  },
+  "heartStage": "Healthy",
+  "modelResult": true
+ },
+ "MR02_cmr_infarct.pdf": {
+  "kind": "Cardiac MRI",
+  "fields": {
+   "age": 63,
+   "sex": "male",
+   "priorCVD": true
+  },
+  "heartStage": "Moderate narrowing",
+  "modelResult": false,
+  "note": "old heart attack: read as known heart disease, so the heart shows at least moderate narrowing; no blood pressure, heart rate or lipids in the report, so too little for the model"
+ },
+ "MR02_cmr_infarct__photo.jpg": {
+  "kind": "Cardiac MRI",
+  "fields": {
+   "age": 63,
+   "sex": "male",
+   "priorCVD": true
+  },
+  "heartStage": "Moderate narrowing",
+  "modelResult": false,
+  "note": "old heart attack: read as known heart disease, so the heart shows at least moderate narrowing; no blood pressure, heart rate or lipids in the report, so too little for the model"
+ },
+ "TM01_tmt_positive.pdf": {
+  "kind": "Treadmill stress test",
+  "fields": {
+   "age": 54,
+   "sex": "male",
+   "heartRate": 78,
+   "systolic": 130,
+   "diastolic": 84
+  },
+  "heartStage": "Healthy",
+  "modelResult": true,
+  "note": "peak HR/BP must not be used as resting; known gap: signs of reduced blood flow (ischaemia) are listed as 'not used'; nothing changes the heart or the score"
+ },
+ "TM01_tmt_positive__photo.jpg": {
+  "kind": "Treadmill stress test",
+  "fields": {
+   "age": 54,
+   "sex": "male",
+   "heartRate": 78,
+   "systolic": 130,
+   "diastolic": 84
+  },
+  "heartStage": "Healthy",
+  "modelResult": true,
+  "note": "peak HR/BP must not be used as resting; known gap: signs of reduced blood flow (ischaemia) are listed as 'not used'; nothing changes the heart or the score"
+ },
+ "TM02_tmt_negative.pdf": {
+  "kind": "Treadmill stress test",
+  "fields": {
+   "age": 46,
+   "sex": "female",
+   "heartRate": 70,
+   "systolic": 118,
+   "diastolic": 76
+  },
+  "heartStage": "Healthy",
+  "modelResult": true
+ },
+ "TM02_tmt_negative__photo.jpg": {
+  "kind": "Treadmill stress test",
+  "fields": {
+   "age": 46,
+   "sex": "female",
+   "heartRate": 70,
+   "systolic": 118,
+   "diastolic": 76
+  },
+  "heartStage": "Healthy",
+  "modelResult": true
+ }
+}

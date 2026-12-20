@@ -191,6 +191,24 @@ async function runTests() {
   assertEqual('Lp(a) short form', parseClinicalText('Lp(a) 48 mg/dL').fields.lpa, 48);
   assertEqual('Lipoprotein(a) no space', parseClinicalText('Lipoprotein(a)  55 mg/dL').fields.lpa, 55);
   assertEqual('ApoB line: no ApoA1', parseClinicalText('Apolipoprotein B 128 mg/dL').fields.apoA1, undefined);
+  // Report photos / scans: OCR slips that must not turn into wrong values
+  assertEqual('OCR dropped decimal: HbA1c "59 %" is 5.9', parseClinicalText('HbA1c (Glycosylated Hb) 59 % <5.7').fields.hba1c, 5.9);
+  assertEqual('HbA1c with no unit is not guessed', parseClinicalText('HbA1c 59').fields.hba1c, undefined);
+  assertEqual('HbA1c 48 mmol/mol converted', parseClinicalText('HbA1c 48 mmol/mol (< 42)').fields.hba1c, 6.5);
+  assertEqual('leading zero "03 mg/dL" is 0.3 mg/dL (3 mg/L)', parseClinicalText('hs-CRP 03 mg/dL (<0.3)').fields.hsCRP, 3);
+  assertEqual('OCR space in "hs -CRP"', parseClinicalText('hs -CRP 3.8 mg/L < 1.0').fields.hsCRP, 3.8);
+  const ldlOnly = parseClinicalText('LDL cholesterol 3.9 mmol/L (<3.0)');
+  assertEqual('LDL-only report: no total cholesterol', ldlOnly.fields.totalCholesterol, undefined);
+  assertEqual('LDL-only report: LDL read', ldlOnly.fields.ldl, 151);
+  const unreadableTotal = parseClinicalText('Serum cholesterol 58 mmolL (<5.0)\nLDL cholesterol 3.9 mmol/L (<3.0)');
+  assertEqual('unreadable total line: not taken from the LDL line', unreadableTotal.fields.totalCholesterol, undefined);
+  const garbled = parseClinicalText('VLDL Cholesterol 43 mg/dL < 30\nDL Cholesterol 152 mg/dL < 100');
+  assertEqual('garbled LDL line: VLDL value not used as LDL', garbled.fields.ldl, undefined);
+  assertEqual('garbled LDL line: not used as total cholesterol', garbled.fields.totalCholesterol, undefined);
+  assertEqual('VLDL still read', garbled.fields.vldl, 43);
+  assertEqual('Non-HDL line is not HDL', parseClinicalText('Non-HDL Cholesterol 210 mg/dL < 130').fields.hdl, undefined);
+  assertEqual('title read as "Mr:"', parseClinicalText('Patient Name : Mr: Imran Khan Age/Sex : 44 Yrs/M').fields.patientName, 'Imran Khan');
+  assertEqual('trailing dot dropped from name', parseClinicalText('Patient Name: Mr. Mohan Das.   Age: 55').fields.patientName, 'Mohan Das');
   // OCR often reads the 1 in HbA1c as a lowercase L
   assertEqual('OCR HbAlc', parseClinicalText('HbAlc 6.4 % <5.7').fields.hba1c, 6.4);
   // text PDFs often put two spaces between every word: a double space is not a column break
@@ -221,6 +239,48 @@ async function runTests() {
     assertEqual(`Stenosis for ${JSON.stringify(text)}`, r.fields.stenosisSeverity, sev);
     assertEqual(`Location for ${JSON.stringify(text)}`, r.fields.plaqueLocation, loc);
   }
+
+  // ── TEST 8: heart test reports (ECG, echo, MRI, stress test, cath, carotid) ──────
+  // test-data/imaging-reports showed these read wrongly before Dec 2026: an ECG's PR interval
+  // as the heart rate, "diastolic dysfunction" as blood pressure, a carotid plaque as
+  // coronary narrowing, and an old heart attack not read at all.
+  console.log('\n--- Test 8: Heart test reports ---');
+  const P8 = (t) => parseClinicalText(t).fields;
+  assertEqual('ECG: "Rate", not the PR interval', P8('Rate: 76 bpm   PR: 160 ms   QRS: 90 ms').heartRate, 76);
+  assertEqual('ECG: ventricular rate', P8('Ventricular rate: 88 bpm   PR: 172 ms').heartRate, 88);
+  assertEqual('ECG: PR interval alone is no heart rate', P8('PR interval: 160 ms. QTc 410 ms').heartRate, undefined);
+  assertEqual('PR as pulse rate still read', P8('BP: 130/80 mmHg   PR: 78/min').heartRate, 78);
+  assertEqual('stress test: max HR is not the resting rate', P8('Max HR achieved: 152 bpm (92% of target)').heartRate, undefined);
+  assertEqual('stress test: resting rate read', P8('Max HR achieved: 152 bpm\nResting heart rate: 78 bpm').heartRate, 78);
+  assertEqual('stress test: peak BP is not the BP', P8('Peak BP: 178/92 mmHg').systolic, undefined);
+  assertEqual('echo: diastolic dysfunction is not BP', P8('Grade II diastolic dysfunction. RVSP 38 mmHg.').diastolic, undefined);
+  assertEqual('echo: end-diastolic pressure is not BP', P8('LV end diastolic pressure: 32 mmHg').diastolic, undefined);
+  assertEqual('echo: systolic function is not BP', P8('LV systolic function: 55%').systolic, undefined);
+  assertEqual('diastolic BP still read', P8('Diastolic BP: 84 mmHg').diastolic, 84);
+  const carotid = P8('Small calcified plaque at the left carotid bulb causing <50% stenosis.\nRight ICA: no plaque.');
+  assertEqual('carotid plaque: no coronary stenosis', carotid.stenosisSeverity, undefined);
+  assertEqual('carotid plaque: no coronary plaque type', carotid.plaqueType, undefined);
+  assertEqual('valve: aortic stenosis is not coronary', P8('Severe aortic stenosis, AVA 0.8 cm2.').stenosisSeverity, undefined);
+  assertEqual('coronary sentence kept next to a carotid one', P8('Carotids: no plaque. Proximal LAD: 70-99% stenosis.').stenosisSeverity, '>70%');
+  assertEqual('LAD territory scar is not LAD plaque', P8('Late gadolinium enhancement (>50% transmural) in the LAD territory.').plaqueLocation, undefined);
+  assertEqual('normal angiogram: no stenosis', P8('IMPRESSION: No significant coronary artery disease.').stenosisSeverity, 'none');
+  assertEqual('normal epicardial coronaries', P8('LM, LAD, LCx and RCA: normal epicardial coronaries.').stenosisSeverity, 'none');
+  const prior = [
+    ['IMPRESSION: Old anterior wall myocardial infarction.', true],
+    ['LGE in the LAD territory, consistent with prior myocardial infarction.', true],
+    ['Known case of CAD, s/p PCI to LAD (2019).', true],
+    ['Patent stent in the proximal LAD.', true],
+    ['Status post CABG.', true],
+    ['No evidence of prior myocardial infarction.', undefined],
+    ['Triple vessel disease. Advised CABG.', undefined],
+    ['No late gadolinium enhancement.', undefined],
+  ];
+  for (const [text, want] of prior) assertEqual(`Known heart disease for ${JSON.stringify(text)}`, P8(text).priorCVD, want);
+  const unmapped = parseClinicalText('LVEF 40%. Hypokinesia of the anterior wall. TMT positive: 2 mm ST depression.').unmappedFields;
+  const notValve = parseClinicalText('Patient Name : Mr. Gopal Krishnan\nCoronary Calcium Scoring (non-contrast CT): 285').unmappedFields;
+  assertEqual('"Mr." is not a valve finding, calcium scoring is not serum calcium', notValve.includes('Heart Valve Findings') || notValve.includes('Serum Calcium'), false);
+  assertEqual('valve finding listed', parseClinicalText('Moderate aortic stenosis. Mild MR.').unmappedFields.includes('Heart Valve Findings'), true);
+  assertEqual('heart findings listed as not used', ['Ejection Fraction (LVEF)', 'Wall Motion', 'Stress Test (TMT) Result', 'ECG ST / T / Q-wave Changes'].every((n) => unmapped.includes(n)), true);
 
   console.log(`\n===========================================`);
   console.log(`TOTAL PASSED: ${passed}`);

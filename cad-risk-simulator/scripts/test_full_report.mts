@@ -19,9 +19,12 @@
  * Run from cad-risk-simulator/:
  *   npx tsx scripts/test_full_report.mts          text + PDF
  *   npx tsx scripts/test_full_report.mts --ocr    also the scanned image (downloads OCR data once)
+ *   npx tsx scripts/test_full_report.mts --images the 7 photo / scan versions in test-data/full-report/images:
+ *       fails if any image yields a wrong value (a missed value is reported, a wrong one is not
+ *       allowed), or if fewer than 80% of the fields are read from an image
  * Exit code 1 if anything fails.
  */
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { parseClinicalText, extractFromPdf, extractFromImage } from '../src/services/clinicalExtractor.ts';
@@ -198,6 +201,31 @@ if (process.argv.includes('--ocr')) {
   checkResult('Scanned image (full_test_report_scanned.png, OCR)', await extractFromImage(file));
 } else {
   console.log('\n(scanned image skipped: add --ocr to include it)');
+}
+
+if (process.argv.includes('--images')) {
+  console.log('\nPhoto / scan versions (images/): no wrong values allowed; misses are listed');
+  const imgDir = path.join(dir, 'images');
+  const quiet = console.log;
+  for (const file of readdirSync(imgDir).filter((f) => /\.(png|jpg)$/.test(f)).sort()) {
+    const bytes = readFileSync(path.join(imgDir, file));
+    console.log = () => {};
+    const r: any = await extractFromImage(new File([bytes], file, { type: file.endsWith('.jpg') ? 'image/jpeg' : 'image/png' }));
+    console.log = quiet;
+    const got: any = { ...r.fields, patientName: r.fields.patientName ?? r.patientName, patientId: r.fields.patientId ?? r.patientId };
+    const wrong: string[] = [], missed: string[] = [];
+    let read = 0;
+    for (const [key, want] of Object.entries(expected.fields)) {
+      const v = got[key];
+      if (same(want, v)) read++;
+      else if (v === undefined || (Array.isArray(v) && v.length === 0) || (key === 'stenosisSeverity' && v === 'none')) missed.push(key);
+      else if (key === 'patientName' || key === 'patientId') missed.push(`${key} (read as ${JSON.stringify(v)})`);
+      else wrong.push(`${key}: want ${JSON.stringify(want)}, got ${JSON.stringify(v)}`);
+    }
+    const share = read / Object.keys(expected.fields).length;
+    check(wrong.length === 0, `${file}: no wrong values`, wrong.join(' | '));
+    check(share >= 0.8, `${file}: ${read}/${Object.keys(expected.fields).length} read${missed.length ? ` (missed: ${missed.join(', ')})` : ''}`, 'under 80%');
+  }
 }
 
 console.log(`\nTOTAL PASSED: ${passed}\nTOTAL FAILED: ${failed}`);

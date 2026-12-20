@@ -109,6 +109,7 @@ export function HeartVisualizationPage() {
   const fai = useSimStore((s) => s.fai);
   const stenosisSeverity = useSimStore((s) => s.stenosisSeverity);
   const uploadedReport = useSimStore((s) => s.uploadedReport);
+  const reportUnmeasured = useSimStore((s) => s.reportUnmeasured);
 
   const [stop, setStop] = useState<HeartStop>('heart');
   const [mode, setMode] = useState<Mode>('patient');
@@ -162,8 +163,8 @@ export function HeartVisualizationPage() {
 
   // Trained CAD model (src/ml/cadModel.ts): same inputs and function as the store's main score
   const cad = useMemo(
-    () => cadFromStore({ patientProfile, params, labInputs, uploadedReport }),
-    [patientProfile, params, labInputs, uploadedReport],
+    () => cadFromStore({ patientProfile, params, labInputs, uploadedReport, reportUnmeasured }),
+    [patientProfile, params, labInputs, uploadedReport, reportUnmeasured],
   );
   const cadProbability = cad.probability ?? undefined;
 
@@ -455,8 +456,12 @@ export function HeartVisualizationPage() {
                     ? 'the calcium score'
                     : undefined
               }
-              ageFromBand={extracted?.age === undefined}
-              liveVitals={extracted?.systolic === undefined || extracted?.heartRate === undefined}
+              // values a report lacked are listed by the card as assumed (typical value) instead
+              ageFromBand={extracted?.age === undefined && !reportUnmeasured.includes('age')}
+              liveVitals={
+                (extracted?.systolic === undefined && !reportUnmeasured.includes('systolic')) ||
+                (extracted?.heartRate === undefined && !reportUnmeasured.includes('heartRate'))
+              }
             />
 
             <div className="card">
