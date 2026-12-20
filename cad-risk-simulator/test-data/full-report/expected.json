@@ -28,7 +28,11 @@
       "LAD",
       "LCX"
     ],
-    "stenosisSeverity": "50-70%"
+    "stenosisSeverity": "50-70%",
+    "hypertension": true,
+    "smoking": "never",
+    "familyHistoryCAD": false,
+    "chestPain": "atypical"
   },
   "unmapped": [
     "Serum Creatinine",

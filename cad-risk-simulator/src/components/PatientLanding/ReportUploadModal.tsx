@@ -747,6 +747,12 @@ export function ReportUploadModal({ open, onOpenChange, onReportApplied }: Repor
                       Unmapped tests identified: {mergedData.unmappedFields.join(', ')}
                     </span>
                   )}
+
+                  {successfulItems.filter((item) => item.result?.qualityWarning).map((item) => (
+                    <p key={`quality-${item.id}`} className="report-modal-quality-warning" role="status">
+                      ⚠ {successfulItems.length > 1 ? `${item.name}: ` : ''}{item.result!.qualityWarning}
+                    </p>
+                  ))}
                 </div>
               )}
             </>

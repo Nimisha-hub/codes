@@ -11,7 +11,7 @@ async function runTests() {
 
   // Let's test parseClinicalText logic directly by importing the transpiled or compiled module
   // Or we can use pdfjs-dist and dynamic import
-  const { parseClinicalText } = await import('../src/services/clinicalExtractor.ts');
+  const { parseClinicalText, dropOcrValuesWithWrongUnit } = await import('../src/services/clinicalExtractor.ts');
 
   let passed = 0;
   let failed = 0;
@@ -300,6 +300,25 @@ async function runTests() {
   assertEqual('HbA1c table is not history', H('HbA1c 5.6 %\nNon-diabetic: < 5.7 %\nPre-diabetic: 5.7 - 6.4 %\nDiabetic: 6.5 % and above'), '');
   assertEqual('BP stage table is not history', H('Stage 1 hypertension: 130-139 / 80-89 mmHg. Hypertensive crisis: > 180/120'), '');
   assertEqual('echo wording is not history', H('Hypertensive heart disease ruled out on echo.'), '');
+
+  // OCR spellings of history: "K/C/0" (O read as zero), "Non - smoker" with spaces
+  assertEqual('OCR: K/C/0 and spaced Non - smoker', H('K/C/0 hypertension on amlodipine. Non - smoker .'), 'hypertension=true smoking=never');
+  assertEqual('OCR: K/C/0O', H('K/C/0O hypertension on amlodipine.'), 'hypertension=true');
+
+  // ── TEST 10: photos — a lab value with the wrong unit is left out ───────────────
+  // A low-resolution photo gave "236 mg/dL" as "216 ng/ar": a garbled unit means the digits
+  // can't be trusted, so the value is dropped and the upload box asks for a clearer photo.
+  console.log('\n--- Test 10: Photo unit check ---');
+  const U = (t) => dropOcrValuesWithWrongUnit(parseClinicalText(t));
+  const garbledUnit = U('Total Cholesterol 216 ng/ar\nHDL Cholesterol 41 mg/dL\nTriglycerides 214 mg/dL');
+  assertEqual('garbled unit: value left out', garbledUnit.fields.totalCholesterol, undefined);
+  assertEqual('good unit: value kept', garbledUnit.fields.hdl, 41);
+  assertEqual('one value left out: warning names it', /Total Cholesterol/.test(garbledUnit.qualityWarning ?? ''), true);
+  const allBad = U('Total Cholesterol 216 ng/ar\nLDL Cholesterol 152 ng/L\nTriglycerides 214 ng/ar\nApolipoprotein B 128 ng/L');
+  assertEqual('most units garbled: "photo too unclear" warning', /too unclear/.test(allBad.qualityWarning ?? ''), true);
+  const fine = U('HDL cholesterol 1.1 mmol\nLDL cholesterol 3.9 mmoll\nHbA1c 6.4 A\nTotal Cholesterol 236 H mg/dL\nTriglycerides 150');
+  assertEqual('OCR spellings of mmol/L, a stray % character, a flag or no unit are kept', [fine.fields.hdl, fine.fields.ldl, fine.fields.hba1c, fine.fields.totalCholesterol, fine.fields.triglycerides].every((v) => v !== undefined), true);
+  assertEqual('nothing left out: no warning', fine.qualityWarning, undefined);
 
   console.log(`\n===========================================`);
   console.log(`TOTAL PASSED: ${passed}`);

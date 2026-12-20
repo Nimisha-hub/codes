@@ -2703,3 +2703,15 @@
 .overview-healthy-heart-views button[aria-pressed='true'] { background: var(--brand); color: #fff; }
 .overview-healthy-heart-view-caption { margin: 10px 16px 0; font-size: 12.5px; color: var(--t2); }
 .overview-healthy-heart-stage .overview-heart-stage-label { bottom: auto; top: 9px; }
+
+/* photos too unclear to read some values: say so in the upload box */
+.report-modal-quality-warning {
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--risk-mod-border, #fde68a);
+  background: var(--risk-mod-bg, #fffbeb);
+  color: var(--risk-mod, #b45309);
+  font-size: 12.5px;
+  line-height: 1.45;
+}

@@ -3,7 +3,7 @@
  *
  * Reads test-data/full-report/full_test_report.{txt,pdf} (and the scanned PNG with --ocr)
  * through the same functions the upload modal uses, and checks:
- *   - all 26 fields come out with the expected value (expected.json)
+ *   - all 26 values and 4 history items come out as expected (expected.json)
  *   - no field is read that the report doesn't contain
  *   - the report date is read
  *   - tests the model doesn't use (creatinine, haemoglobin, TSH) are listed as unmapped
@@ -186,6 +186,26 @@ console.log('\nPersonal identifiers removed on submit');
   check(/^ANON-[A-Z0-9]{6}$/.test(st.uploadedReport?.patientId ?? ''), 'patient shown by an anonymous ID', String(st.uploadedReport?.patientId));
   check(st.uploadedReport?.fileUrl === '', 'link to the original file released', String(st.uploadedReport?.fileUrl));
   check(st.labInputs.totalCholesterol === 236 && st.hsCRP === 3.8 && st.apoA1 === 134, 'clinical values kept', '');
+
+  // What the patient dashboard shows (features/reportView: report values only)
+  console.log('\nDashboard result from this report');
+  const { buildReportView } = await import('../src/features/reportView.ts');
+  const { buildProgression, animAt } = await import('../src/components/HeartVisualization/lib/progression.ts');
+  const view = buildReportView(st);
+  check(view.headline.kind === 'imaging' && view.headline.band === 'High', 'headline: CAD shown in the report (50-69% narrowing on CT), High', `${view.headline.kind}`);
+  // the model's own estimate, for the inputs panel: Python (ml/cad_lr, same inputs) gives 0.60883
+  const p = view.cad?.probability ?? NaN;
+  check(Math.abs(p - 0.60883) < 0.0001, 'model estimate 60.9% (matches the Python model)', `got ${p}`);
+  const notFromReport = view.modelInputs.filter((m) => m.source !== 'report').map((m) => `${m.label} (${m.source})`);
+  check(notFromReport.length === 0, 'all 11 model inputs come from the report (history section and blood sugar)', notFromReport.join(', '));
+  const byKey = Object.fromEntries(view.modelInputs.map((m) => [m.key, m.value]));
+  check(byKey.hypertension === 'Yes' && byKey.currentSmoker === 'No' && byKey.familyHistory === 'No' && byKey.typicalChestPain === 'No' && byKey.diabetes.startsWith('No'),
+    'history inputs: hypertension yes; smoker, family history, typical chest pain no; diabetes no (from blood sugar)', JSON.stringify(byKey));
+  const prog = buildProgression(view.heartInputs);
+  check(prog.basis === 'ct-angiogram' && animAt(prog.current).stageName === 'Moderate narrowing', '3D heart: moderate narrowing, set by the CT grade', `${prog.basis} / ${animAt(prog.current).stageName}`);
+  check(st.patientProfile.hypertensionHistory === true && st.patientProfile.smoking === 'never' && st.patientProfile.chestPain === 'atypical',
+    'profile takes the report\'s history', JSON.stringify({ h: st.patientProfile.hypertensionHistory, s: st.patientProfile.smoking, c: st.patientProfile.chestPain }));
+
   st.deleteReportData();
   const after = useSimStore.getState();
   check(after.uploadedReport === null && after.riskTrend.length === 0 && after.hsCRP === 0 && !mem.has('arohan_patient_id') &&
@@ -224,7 +244,12 @@ if (process.argv.includes('--images')) {
     }
     const share = read / Object.keys(expected.fields).length;
     check(wrong.length === 0, `${file}: no wrong values`, wrong.join(' | '));
-    check(share >= 0.8, `${file}: ${read}/${Object.keys(expected.fields).length} read${missed.length ? ` (missed: ${missed.join(', ')})` : ''}`, 'under 80%');
+    // a photo too unclear to trust may read less, but then it must say so (qualityWarning)
+    check(
+      share >= 0.8 || Boolean(r.qualityWarning),
+      `${file}: ${read}/${Object.keys(expected.fields).length} read${missed.length ? ` (missed: ${missed.join(', ')})` : ''}${r.qualityWarning ? ` · warns: "${r.qualityWarning.slice(0, 60)}…"` : ''}`,
+      'under 80% and no warning',
+    );
   }
 }
 

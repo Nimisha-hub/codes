@@ -42,6 +42,8 @@ export interface ExtractedReportResult {
   parameterDetails?: ExtractedParameterDetail[];
   unmappedFields?: string[];
   pagesProcessed?: number;
+  /** photos / scans: values left out because the image made them unreliable, said in words */
+  qualityWarning?: string;
 }
 
 /**
@@ -1096,7 +1098,7 @@ export function parseClinicalText(rawText: string, pageNumber?: number): Extract
   const HISTORY_NEG = /\b(?:no|not|nil|without|denies|denied|negative\s+for)\b/i;
   const LABELLED = /^\s*(?:h\/o\s+|history\s+of\s+)?(hypertension|htn|diabetes(?:\s+mellitus)?|dm|smok(?:er|ing)(?:\s+(?:status|history))?|tobacco(?:\s+use)?|family\s+history(?:\s+of\s+[a-z ]{2,30}?)?|chest\s+pain|angina)\s*[:\-–]\s*([a-z][a-z \-\/]*)/i;
   const yesNo = (v: string): boolean | undefined =>
-    /^(?:yes|present|positive|known|k\/c\/o|true|y)\b/i.test(v) ? true : /^(?:no|nil|absent|negative|none|n|false|not\s+(?:known|significant|contributory)|insignificant|non-?contributory)\b/i.test(v) ? false : undefined;
+    /^(?:yes|present|positive|known|k\/c\/[o0]|true|y)\b/i.test(v) ? true : /^(?:no|nil|absent|negative|none|n|false|not\s+(?:known|significant|contributory)|insignificant|non-?contributory)\b/i.test(v) ? false : undefined;
   const history: Partial<Pick<ReportFields, 'hypertension' | 'diabetes' | 'smoking' | 'familyHistoryCAD' | 'chestPain'>> = {};
   const historySnippets: Partial<Record<keyof typeof history, string>> = {};
   const setHistory = <K extends keyof typeof history>(key: K, value: (typeof history)[K], snippet: string) => {
@@ -1136,15 +1138,15 @@ export function parseClinicalText(rawText: string, pageNumber?: number): Extract
     // Narrative: "K/C/O type 2 diabetes and hypertension", "non-smoker", "typical angina"
     const neg = (m: RegExpMatchArray | null) => !!m && HISTORY_NEG.test(sentence.slice(0, m.index));
     let m: RegExpMatchArray | null;
-    if (/\b(?:non-?hypertensive|normotensive)\b/i.test(sentence)) setHistory('hypertension', false, sentence);
-    else if ((m = sentence.match(/\b(?:known\s+(?:case\s+of\s+)?|k\/c\/o\s+|h\/o\s+|history\s+of\s+|(?:is|known)\s+)(?:\w+\s+){0,6}?(?:systemic\s+)?(?:hypertension|hypertensive|HTN)\b|\bhypertensive\s+(?:on|since|for)\b|\bon\s+anti-?hypertensive/i)))
+    if (/\b(?:non\s*-?\s*hypertensive|normotensive)\b/i.test(sentence)) setHistory('hypertension', false, sentence);
+    else if ((m = sentence.match(/\b(?:known\s+(?:case\s+of\s+)?|k\/c\/[o0]{1,2}\s+|h\/o\s+|history\s+of\s+|(?:is|known)\s+)(?:\w+\s+){0,6}?(?:systemic\s+)?(?:hypertension|hypertensive|HTN)\b|\bhypertensive\s+(?:on|since|for)\b|\bon\s+anti-?hypertensive/i)))
       setHistory('hypertension', !neg(m), sentence);
-    if (/\bnon-?diabetic\b/i.test(sentence)) setHistory('diabetes', false, sentence);
-    else if ((m = sentence.match(/\b(?:known\s+(?:case\s+of\s+)?|k\/c\/o\s+|h\/o\s+|history\s+of\s+|(?:is|known)\s+(?:a\s+)?)(?:\w+\s+){0,6}?(?:type\s*(?:2|II|1|I)\s+)?(?:diabetes(?:\s+mellitus)?|diabetic|T2DM|T1DM|DM)\b|\bdiabetic\s+(?:on|since|for)\b|\bon\s+(?:metformin|insulin|oral\s+hypoglyc\w*|OHAs?)\b/i)))
+    if (/\bnon\s*-?\s*diabetic\b/i.test(sentence)) setHistory('diabetes', false, sentence);
+    else if ((m = sentence.match(/\b(?:known\s+(?:case\s+of\s+)?|k\/c\/[o0]{1,2}\s+|h\/o\s+|history\s+of\s+|(?:is|known)\s+(?:a\s+)?)(?:\w+\s+){0,6}?(?:type\s*(?:2|II|1|I)\s+)?(?:diabetes(?:\s+mellitus)?|diabetic|T2DM|T1DM|DM)\b|\bdiabetic\s+(?:on|since|for)\b|\bon\s+(?:metformin|insulin|oral\s+hypoglyc\w*|OHAs?)\b/i)))
       setHistory('diabetes', !neg(m), sentence);
     if (/\b(?:current|active)\s+smoker\b|\bsmokes\b|\bsmoking\s+\d+/i.test(sentence) && !HISTORY_NEG.test(sentence)) setHistory('smoking', 'current', sentence);
-    else if (/\b(?:ex|former|past)[\s-]?smoker\b|\b(?:quit|stopped)\s+smoking\b/i.test(sentence)) setHistory('smoking', 'former', sentence);
-    else if (/\bnon[\s-]?smoker\b|\bnever\s+smok\w*|\bdoes\s+not\s+smoke\b|\bden(?:ies|ied)\s+smoking\b|\bno\s+(?:h\/o\s+|history\s+of\s+)?(?:smoking|tobacco)\b/i.test(sentence)) setHistory('smoking', 'never', sentence);
+    else if (/\b(?:ex|former|past)\s*-?\s*smoker\b|\b(?:quit|stopped)\s+smoking\b/i.test(sentence)) setHistory('smoking', 'former', sentence);
+    else if (/\bnon\s*-?\s*smoker\b|\bnever\s+smok\w*|\bdoes\s+not\s+smoke\b|\bden(?:ies|ied)\s+smoking\b|\bno\s+(?:h\/o\s+|history\s+of\s+)?(?:smoking|tobacco)\b/i.test(sentence)) setHistory('smoking', 'never', sentence);
     if ((m = sentence.match(/\bfamily\s+history\s+(?:of\s+)?(?:\w+\s+){0,2}?(?:CAD|coronary|heart\s+(?:disease|attack)|IHD|MI\b|myocardial|cardiac)|\b(?:father|mother|brother|sister|parent)\s+(?:had|has|with|died\s+of)\s+(?:an?\s+)?(?:\w+\s+){0,2}?(?:heart\s+attack|MI\b|myocardial|CAD|coronary)/i)))
       setHistory('familyHistoryCAD', !neg(m), sentence);
     if ((m = sentence.match(/\batypical\s+(?:angina|chest\s+pain)\b|\bnon-?cardiac\s+chest\s+pain\b/i))) setHistory('chestPain', neg(m) ? undefined : 'atypical', sentence);
@@ -1565,13 +1567,76 @@ export async function extractFromImage(
     });
 
     onProgress?.(95, 'Extracting and validating clinical parameters...');
-    const result = parseClinicalText(ocrResult.data.text, 1);
+    const result = dropOcrValuesWithWrongUnit(parseClinicalText(ocrResult.data.text, 1));
     onProgress?.(100, `Extracted ${result.extractedCount} parameters successfully.`);
     return result;
   } catch (err: any) {
     console.error('Image OCR failed:', err);
     throw new Error(`Image processing failed: ${err?.message || 'Could not process image file'}`);
   }
+}
+
+/**
+ * Photos and scans only: a lab value whose printed unit is wrong for that test is dropped
+ * (read as missing), because OCR that garbles the unit has usually garbled the digits too
+ * (a low-resolution photo gave "236 mg/dL" as "216 ng/ar" and ApoA1 "134 mg/dL" as
+ * "130 ng/L"). A missing value is filled with a typical value and announced; a wrong one is
+ * not. Values with no unit, or a high / low flag before the unit, are kept.
+ */
+const OCR_UNITS: Partial<Record<keyof ReportFields, string[]>> = {
+  totalCholesterol: ['mg/dL', 'mmol/L'],
+  hdl: ['mg/dL', 'mmol/L'],
+  ldl: ['mg/dL', 'mmol/L'],
+  vldl: ['mg/dL', 'mmol/L'],
+  triglycerides: ['mg/dL', 'mmol/L'],
+  apoB: ['mg/dL', 'g/L'],
+  apoA1: ['mg/dL', 'g/L'],
+  lpa: ['mg/dL', 'nmol/L'],
+  fastingGlucose: ['mg/dL', 'mmol/L'],
+  postprandialGlucose: ['mg/dL', 'mmol/L'],
+  hsCRP: ['mg/L', 'mg/dL'],
+  hba1c: ['%', 'mmol/mol'],
+};
+
+export function dropOcrValuesWithWrongUnit(result: ExtractedReportResult): ExtractedReportResult {
+  const dropped = new Set<string>();
+  for (const d of result.parameterDetails ?? []) {
+    const allowed = OCR_UNITS[d.fieldKey as keyof ReportFields];
+    if (!allowed || !d.rawSnippet) continue;
+    // the first number in the snippet is the result; the token after it is its unit
+    const m = d.rawSnippet.match(/(\d+(?:[.,]\d+)?)\s*([^\s\d<>()[\]]{1,12})?/);
+    const token = m?.[2];
+    if (!token || /^(?:h|l|high|low|\*+|[-–:|.,])$/i.test(token)) continue;
+    // HbA1c's "%" often comes out as one stray character ("6.4 A"); the range check guards it
+    if (d.fieldKey === 'hba1c' && token.length === 1) continue;
+    // OCR spellings: "mmol" / "mmoll" (the "/L" split off or merged) are mmol/L, a bare "mg" is mg/…
+    const unit = /^nmol/i.test(token)
+      ? 'nmol/L'
+      : /^mmol\s*\/?\s*mol/i.test(token)
+        ? 'mmol/mol'
+        : /^mmol/i.test(token)
+          ? 'mmol/L'
+          : /^mg$/i.test(token)
+            ? allowed[0]
+            : cleanUnitString(token);
+    if (unit && !allowed.includes(unit)) dropped.add(d.fieldKey);
+  }
+  if (dropped.size === 0) return result;
+  const fields = { ...result.fields } as Record<string, unknown>;
+  dropped.forEach((k) => delete fields[k]);
+  const checked = (result.parameterDetails ?? []).filter((d) => OCR_UNITS[d.fieldKey as keyof ReportFields]).length;
+  const names = (result.parameterDetails ?? []).filter((d) => dropped.has(d.fieldKey)).map((d) => d.parameter);
+  const qualityWarning =
+    dropped.size >= 3 && dropped.size * 2 >= checked
+      ? 'This photo is too unclear to read the blood test results reliably, so they were left out. Upload a sharper photo or the PDF of the report.'
+      : `Left out because the photo made them unclear: ${names.join(', ')}. Upload a sharper photo or the PDF to include them.`;
+  return {
+    ...result,
+    qualityWarning,
+    fields: fields as ReportFields,
+    parameterDetails: (result.parameterDetails ?? []).filter((d) => !dropped.has(d.fieldKey)),
+    extractedCount: Math.max(0, result.extractedCount - dropped.size),
+  };
 }
 
 /**
