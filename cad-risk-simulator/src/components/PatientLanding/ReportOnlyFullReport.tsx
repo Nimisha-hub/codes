@@ -117,6 +117,12 @@ export function ReportOnlyFullReport() {
           <div>
             <h2>{headline.kind === 'none' ? 'Result' : headline.title}</h2>
             <p>{headline.kind === 'none' ? '' : headline.detail}</p>
+            {headline.kind === 'model' && (view.cad?.raising.length ?? 0) > 0 && (
+              <p>Main reasons: {view.cad!.raising.map((r, i) => (i === 0 ? r.label : r.label.charAt(0).toLowerCase() + r.label.slice(1))).join(', ')}.</p>
+            )}
+            {headline.kind === 'model' && (
+              <p className="rofr-muted">The model learned from patients already referred for an angiogram, so it reads higher than for a routine check-up.</p>
+            )}
             {assumed.length > 0 && <p className="rofr-muted">Not in your report, so assumed: {assumed.join(', ')}.</p>}
           </div>
         </section>

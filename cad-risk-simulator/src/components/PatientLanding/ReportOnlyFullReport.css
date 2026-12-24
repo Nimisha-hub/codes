@@ -52,6 +52,8 @@
 /* small shared bits for the report-only widgets */
 .overview-not-in-report { color: var(--t3); font-size: 12.5px; margin: 6px 2px 0; }
 .overview-risk-assumed { color: var(--t3); font-size: 12px; margin: 4px 0 0; }
+.overview-risk-reasons { color: var(--t2); font-size: 12.5px; margin: 6px 0 0; }
+.overview-risk-reasons strong { color: var(--t1); font-weight: 600; }
 .lab-not-in-report { color: var(--t3) !important; font-weight: 500 !important; font-size: 0.95em; }
 .report-contents-card { padding: 16px 18px; }
 .report-contents-list { display: grid; gap: 8px; margin: 8px 0 0; }

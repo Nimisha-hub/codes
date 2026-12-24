@@ -331,13 +331,27 @@ export function parseClinicalText(rawText: string, pageNumber?: number): Extract
     }
   }
 
-  // Age
-  // (?!\d) rather than \b so "Age: 52Y/F" reads 52
-  const ageMatch = text.match(/(?:^|\n|\s|\b)(?:Age|Age\s*[/\\|]?\s*(?:Gender|Sex))[\s.:|+]+(\d{1,3})(?!\d)/i);
-  if (ageMatch) {
-    const age = parseInt(ageMatch[1], 10);
+  // Age: the first "Age" label whose value is a patient's age. Skipped:
+  //   - a date of birth in the same field: "DOB/Age : 01-05-1987 / 39 Y" reads 39, not 1
+  //   - reference ranges by age: "Age 1 - 9 Years : 145 - 420" (ALP, haemoglobin, lipids)
+  //   - a label with no number after it ("Age/Sex : F/39" is read by the combined label below)
+  // The label may carry its unit: "Age (Yrs) : 39", "Age(Y)/Sex : 39/F", "Age in years : 39".
+  // (?!\d) rather than \b so "Age: 52Y/F" reads 52.
+  const AGE_LABEL =
+    /(?:^|[\s/\\|(,;]|\b)(?:Patient\s*)?Age(?:\s*\(\s*(?:Y|Yr|Yrs|Years?)\s*\)|\s+in\s+(?:years|yrs))?(?:\s*[/\\|]\s*(?:Gender|Sex)(?:\s*\(\s*[A-Za-z]{1,3}\s*\))?)?[\s.:|+=-]+/gi;
+  for (const label of text.matchAll(AGE_LABEL)) {
+    let value = text.slice(label.index! + label[0].length, label.index! + label[0].length + 40);
+    // a date of birth first: read the age after it, if any
+    const dob = value.match(/^\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}\s*[/\\|,(-]?\s*/);
+    if (dob) value = value.slice(dob[0].length);
+    const num = value.match(/^(\d{1,3})(?!\d)/);
+    if (!num) continue;
+    // a range ("1 - 9", "1 Yr to 10 Yrs") is a reference interval, not this patient's age
+    if (/^\d{1,3}\s*(?:Y|Yr|Yrs|Years?)?\.?\s*(?:-|–|to)\s*\d/i.test(value)) continue;
+    const age = parseInt(num[1], 10);
     if (age >= 1 && age <= 120) {
       fields.age = age;
+      break;
     }
   }
 

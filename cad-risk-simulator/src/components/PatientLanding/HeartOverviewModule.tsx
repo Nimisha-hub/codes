@@ -70,7 +70,10 @@ export function HeartOverviewModule({ onOpenFullView }: HeartOverviewModuleProps
 
       <div className="overview-heart-readings">
         <div>
-          <span>Stage{limitedData ? ' (from limited data)' : ''}</span>
+          <span>
+            {progression.basis === 'ct-angiogram' ? 'Stage (from your scan)' : 'Illustrated stage'}
+            {limitedData ? ' (from limited data)' : ''}
+          </span>
           <strong>{anim.stageName}</strong>
         </div>
         <div>

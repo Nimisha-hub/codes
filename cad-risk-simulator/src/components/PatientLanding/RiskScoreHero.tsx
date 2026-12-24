@@ -4,7 +4,9 @@ import { bandTokens, formatChance, useReportView } from '@/features/reportView';
 export function RiskScoreHero() {
   // Report values only (features/reportView): a report finding that already answers the CAD
   // question, else the trained model's estimate, else "not enough data in your report".
-  const { headline, assumed } = useReportView();
+  const { headline, assumed, cad } = useReportView();
+  // report values that pushed the estimate up most ("Age 78, diabetes, male sex")
+  const reasons = (cad?.raising ?? []).map((f, i) => (i === 0 ? f.label : f.label.charAt(0).toLowerCase() + f.label.slice(1)));
   const isModel = headline.kind === 'model';
   const band = headline.kind === 'none' || headline.kind === 'insufficient' ? undefined : headline.band;
   const score = isModel ? Math.max(0, Math.min(100, Math.round(headline.probability * 100))) : 0;
@@ -90,9 +92,20 @@ export function RiskScoreHero() {
         <h3 className="overview-risk-meaning-heading" id="risk-score-title">
           {headline.kind === 'none' ? 'Estimated risk' : headline.title}
         </h3>
-        <p className="overview-risk-meaning-p">
+        {/* the compact dashboard hides this text, except when it says why there is no result */}
+        <p className={`overview-risk-meaning-p${headline.kind === 'insufficient' ? ' overview-risk-meaning-keep' : ''}`}>
           {headline.kind === 'none' ? 'Upload a report to see a result.' : headline.detail}
         </p>
+        {isModel && reasons.length > 0 && (
+          <p className="overview-risk-reasons">
+            <strong>Main reasons:</strong> {reasons.join(', ')}.
+          </p>
+        )}
+        {isModel && (
+          <p className="overview-risk-assumed">
+            The model learned from patients already referred for an angiogram, so it reads higher than for a routine check-up.
+          </p>
+        )}
         {isModel && assumed.length > 0 && (
           <p className="overview-risk-assumed">
             Not in your report, so assumed: {assumed.join(', ')}.

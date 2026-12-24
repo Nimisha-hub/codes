@@ -18,6 +18,9 @@ export type CadInputs = Partial<Record<CadFeatureKey, number>>;
 export const REQUIRED: CadFeatureKey[] = ['age'];
 /** More blank inputs than this and the result would be mostly typical values. */
 export const MAX_FILLED = 3;
+/** Ages the model is used for: it is an adult model (training ages 30-86), and an age
+ *  outside this range is almost always a misread report ("01" from a date of birth). */
+export const AGE_RANGE = { min: 18, max: 100 } as const;
 
 export interface CadFactor {
   key: CadFeatureKey;
@@ -70,6 +73,10 @@ export function predictCad(inputs: CadInputs, params: CadModelParams = CAD_MODEL
 
   if (missingRequired.length) {
     return { probability: null, reason: `needs ${missingRequired.join(', ')}`, filled, raising: [], lowering: [] };
+  }
+  const age = inputs.age as number;
+  if (age < AGE_RANGE.min || age > AGE_RANGE.max) {
+    return { probability: null, reason: `age out of range (${Math.round(age)})`, filled, raising: [], lowering: [] };
   }
   if (filled.length > MAX_FILLED) {
     return {

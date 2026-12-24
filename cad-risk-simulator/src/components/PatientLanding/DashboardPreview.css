@@ -915,6 +915,12 @@
   display: none;
 }
 
+/* "Not enough data": the reason stays visible on the compact dashboard */
+.dashboard-widget-risk .overview-risk-meaning-p.overview-risk-meaning-keep,
+.dashboard-overview-primary .overview-risk-meaning-p.overview-risk-meaning-keep {
+  display: block;
+}
+
 .dashboard-overview-primary .dashboard-widget-readings .overview-section-header-compact {
   margin-bottom: 6px;
 }

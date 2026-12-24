@@ -320,6 +320,25 @@ async function runTests() {
   assertEqual('OCR spellings of mmol/L, a stray % character, a flag or no unit are kept', [fine.fields.hdl, fine.fields.ldl, fine.fields.hba1c, fine.fields.totalCholesterol, fine.fields.triglycerides].every((v) => v !== undefined), true);
   assertEqual('nothing left out: no warning', fine.qualityWarning, undefined);
 
+  // ── TEST 11: age is the patient's, not a date of birth or a reference range ─────
+  // A 39-year-old woman's report showed "1 year": a "DOB/Age" field gave the day of birth,
+  // or an age-banded reference range ("Age 1 - 9 Years") was read before the header's age.
+  console.log('\n--- Test 11: Age, not a date or a reference range ---');
+  const A = (t) => parseClinicalText(t).fields.age;
+  assertEqual('DOB/Age: date then age', A('Name : Mrs Deepa S\nDOB/Age : 01-05-1987 / 39 Y\nSex : Female'), 39);
+  assertEqual('DOB / Age with no age: not the day', A('DOB / Age : 01/05/1987\nSex : Female'), undefined);
+  assertEqual('Age (Yrs) label', A('Patient Name : Deepa S\nAge (Yrs) : 39   Sex : F'), 39);
+  assertEqual('Age(Y)/Sex label', A('Age(Y)/Sex : 39/F'), 39);
+  assertEqual('"Age in years" header read, ALP ranges by age skipped',
+    A('Name : Deepa S   Age in years : 39 Female\nAlkaline Phosphatase 92 U/L\nAge 1 - 9 Years : 145 - 420\nAge 10 - 17 Years : 130 - 560'), 39);
+  assertEqual('unreadable header age: ALP ranges by age are not the age',
+    A('Name : Deepa S   Age : --\nAlkaline Phosphatase 92 U/L\nAge 1 - 9 Years : 145 - 420'), undefined);
+  assertEqual('age range "1 Yr to 10 Yrs" skipped, header read', A('Age 1 Yr to 10 Yrs : 5.0 - 14.0\nAge : 39 Years'), 39);
+  assertEqual('header age first, ranges below ignored', A('Age : 39 Years  Gender : Female\nAge 1 - 9 Years : 145 - 420'), 39);
+  assertEqual('years and months', A('Age : 39 Y 1 M 2 D'), 39);
+  assertEqual('Sex/Age still read', A('Sex/Age : F/39'), 39);
+  assertEqual('Stage / Page are not Age', A('Stage 1 hypertension\nPage 1 of 2'), undefined);
+
   console.log(`\n===========================================`);
   console.log(`TOTAL PASSED: ${passed}`);
   console.log(`TOTAL FAILED: ${failed}`);

@@ -14,7 +14,7 @@
 import { useMemo } from 'react';
 import { useSimStore } from '@/store/simStore';
 import type { ExtractedParameterDetail, ReportFields, SimState } from '@/store/simStore';
-import { cadBand, cadInputsFromStore, predictCad } from '@/ml/cadModel';
+import { cadBand, cadInputsFromStore, predictCad, AGE_RANGE } from '@/ml/cadModel';
 import { CAD_MODEL_PARAMS } from '@/ml/cadModelParams';
 import type { CadBand, CadResult } from '@/ml/cadModel';
 import { resolveApoBApoA1Ratio } from '@/features/apoRatio';
@@ -163,7 +163,9 @@ export function buildReportView(s: ViewSlice): ReportView {
         title: 'Not enough data in your report',
         detail: cad?.reason?.startsWith('needs')
           ? 'The risk model needs your age, and your report doesn’t give it.'
-          : 'The risk model needs at least your age plus most of: blood pressure, heart rate, triglycerides and fasting glucose. Your report doesn’t give enough of these.',
+          : cad?.reason?.startsWith('age out of range')
+            ? `The age read from your report (${fields.age}) doesn’t look right, and the risk model is for adults aged ${AGE_RANGE.min} to ${AGE_RANGE.max}. Check the age on your report.`
+            : 'The risk model needs at least your age plus most of: blood pressure, heart rate, triglycerides and fasting glucose. Your report doesn’t give enough of these.',
       };
     }
   }
