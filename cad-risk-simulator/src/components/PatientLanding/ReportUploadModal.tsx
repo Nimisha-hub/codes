@@ -1,3 +1,4 @@
+// Report validation and extraction fixes: Nimisha (Dec 2026)
 import { useState, useRef, useMemo, useCallback } from 'react';
 import {
   Dialog,
@@ -40,6 +41,17 @@ interface QueuedFileItem {
   reportDate?: string;
   facilityName?: string;
   result?: any;
+}
+
+/**
+ * Indian reports print day first: "05/08/2025" is 5 August. The browser reads it as May 8, so it is
+ * written out with the month's name. Dates in any other form are returned as printed.
+ */
+function dayFirstDate(printed: string): string {
+  const m = printed.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2}|\d{4})$/);
+  if (!m) return printed;
+  const month = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][Number(m[2]) - 1];
+  return month ? `${Number(m[1])} ${month} ${m[3].length === 2 ? `20${m[3]}` : m[3]}` : printed;
 }
 
 export function ReportUploadModal({ open, onOpenChange, onReportApplied }: ReportUploadModalProps) {
@@ -200,7 +212,12 @@ export function ReportUploadModal({ open, onOpenChange, onReportApplied }: Repor
         );
       });
 
-      if (extracted.extractedCount > 0 || Object.keys(extracted.fields).length > 0) {
+      // A patient name or ID alone is not a clinical value: a file with nothing else (such as a
+      // prescription) is reported as "nothing found", so it can't be applied as an empty report.
+      const hasClinicalValue = Object.entries(extracted.fields).some(
+        ([key, value]) => key !== 'patientName' && key !== 'patientId' && value !== undefined
+      );
+      if (hasClinicalValue) {
         setItems((prev) =>
           prev.map((item) =>
             item.id === itemId
@@ -224,7 +241,9 @@ export function ReportUploadModal({ open, onOpenChange, onReportApplied }: Repor
                   ...item,
                   status: 'error',
                   progress: 0,
-                  errorMessage: 'No supported clinical parameters found in this file.',
+                  errorMessage:
+                    extracted.qualityWarning ??
+                    'No supported clinical values found in this file. Upload a lab, vitals, or imaging report.',
                 }
               : item
           )
@@ -348,6 +367,7 @@ export function ReportUploadModal({ open, onOpenChange, onReportApplied }: Repor
         ? successfulItems[0].name
         : `${successfulItems.length} Reports Applied (${successfulItems.map((i) => i.name).join(', ')})`;
 
+    const reportDates = [...new Set(successfulItems.filter((i) => i.reportDate).map((i) => dayFirstDate(i.reportDate!)))];
     const primaryReport: UploadedReport = {
       id: 'merged-report',
       fileName: primaryReportName,
@@ -359,6 +379,8 @@ export function ReportUploadModal({ open, onOpenChange, onReportApplied }: Repor
       extractedCount: mergedData.totalExtractedCount,
       parameterDetails: mergedData.parameterDetails,
       unmappedFields: mergedData.unmappedFields,
+      // several reports with different dates: all of them are listed
+      reportDate: reportDates.length > 0 ? reportDates.join('; ') : undefined,
       patientName: mergedData.patientName,
       patientId: mergedData.patientId,
       summaryNote: mergedData.summaryNotes.join(' | '),
