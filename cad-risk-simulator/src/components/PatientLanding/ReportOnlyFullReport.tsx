@@ -1,10 +1,13 @@
+// Detailed patient report (12 sections, values from the uploaded report only): Nimisha (Dec 2026)
 import { useMemo, useRef, useState } from 'react';
 import html2canvas from 'html2canvas';
 import { jsPDF } from 'jspdf';
 import { Download, Printer } from 'lucide-react';
 import { useSimStore } from '@/store/simStore';
 import { formatChance, useReportView } from '@/features/reportView';
-import type { ReportFields } from '@/store/simStore';
+import { CAD_BAND_LEGEND } from '@/ml/cadModel';
+import { clinicalFindings, recommendedActions, resolvedRatio } from '@/features/reportFindings';
+import type { Finding } from '@/features/reportFindings';
 import { animAt, buildProgression } from '../HeartVisualization/lib/progression';
 import './ReportOnlyFullReport.css';
 
@@ -16,61 +19,125 @@ const BASIS_TEXT: Record<string, string> = {
 };
 const SOURCE_LABEL = { report: 'From your report', typical: 'Not in report: typical value', 'assumed-no': 'Not in report: counted as no' } as const;
 
-/** General next steps from the result and the report's own values (fixed rules, not advice). */
-function nextSteps(f: ReportFields, band: 'Low' | 'Moderate' | 'High' | undefined, kind: string): string[] {
-  const steps: string[] = [];
-  if (kind === 'imaging' || kind === 'known-disease') steps.push('Your report shows heart disease: follow up with your cardiologist about treatment and next tests.');
-  else if (band === 'High') steps.push('High estimated risk: see a doctor soon to discuss further heart tests.');
-  else if (band === 'Moderate') steps.push('Moderate estimated risk: discuss this result and your risk factors with your doctor.');
-  else if (band === 'Low') steps.push('Low estimated risk: keep up healthy habits and recheck as your doctor advises.');
-  else steps.push('Your report doesn’t have enough values for a result. A report with your age, blood pressure, heart rate and blood tests gives one.');
-  if (f.ldl !== undefined && f.ldl >= 160) steps.push(`LDL cholesterol is ${Math.round(f.ldl)} mg/dL (160 or more is high): ask your doctor about lowering it.`);
-  if (f.triglycerides !== undefined && f.triglycerides >= 200) steps.push(`Triglycerides are ${Math.round(f.triglycerides)} mg/dL (200 or more is high).`);
-  if (f.systolic !== undefined && (f.systolic >= 140 || (f.diastolic ?? 0) >= 90))
-    steps.push(`Blood pressure is ${Math.round(f.systolic)}${f.diastolic !== undefined ? `/${Math.round(f.diastolic)}` : ''} mmHg (140/90 or more is high): have it rechecked.`);
-  if ((f.hba1c !== undefined && f.hba1c >= 6.5) || (f.fastingGlucose !== undefined && f.fastingGlucose >= 126))
-    steps.push('Blood sugar is in the diabetic range: discuss it with your doctor.');
-  if (f.smoking === 'current') steps.push('Your report says you smoke: stopping is the biggest single step for your heart.');
-  if (f.bmi !== undefined && f.bmi >= 25) steps.push(`BMI is ${f.bmi.toFixed(1)} (25 or more is above the healthy range for Indian adults).`);
-  return steps;
+const STATUS_CLASS = { normal: 'ok', borderline: 'mid', high: 'bad', low: 'bad', info: 'info' } as const;
+
+function FindingsTable({ rows }: { rows: Finding[] }) {
+  return (
+    <table className="rofr-table">
+      <thead><tr><th>Test</th><th>Result</th><th>Usual range</th><th>Status</th></tr></thead>
+      <tbody>
+        {rows.map((d) => (
+          <tr key={d.label}>
+            <td>{d.label}</td>
+            <td><strong>{d.value}</strong>{d.unit ? ` ${d.unit}` : ''}</td>
+            <td className="rofr-muted">{d.range}</td>
+            <td><span className={`rofr-status rofr-status-${STATUS_CLASS[d.status]}`}>{d.statusText}</span></td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
 }
 
 /** Full printable report: everything from the uploaded report(s) (features/reportView). */
 export function ReportOnlyFullReport() {
   const report = useSimStore((s) => s.uploadedReport);
   const view = useReportView();
-  const { fields: f, headline, details, modelInputs, notUsed } = view;
+  const { fields: f, headline, modelInputs, notUsed } = view;
   const progression = useMemo(() => buildProgression(view.heartInputs), [view.heartInputs]);
   const stage = animAt(progression.current);
   const ref = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState(false);
+  const [pdfError, setPdfError] = useState(false);
   const patientId = (typeof window !== 'undefined' && window.sessionStorage?.getItem('arohan_patient_id')) || 'Not assigned';
   const band = headline.kind === 'model' || headline.kind === 'imaging' || headline.kind === 'known-disease' ? headline.band : undefined;
-  const values = details.filter((d) => d.fieldKey !== 'patientId' && d.fieldKey !== 'patientName');
   const assumed = headline.kind === 'model' ? view.assumed : [];
   const today = new Date();
 
+  // no scan finding and no model result: too little to name a heart stage
+  const limitedData = headline.kind === 'insufficient' && progression.basis === 'risk-factors';
+
+  const findings = clinicalFindings(f, resolvedRatio(f));
+  const vitals = findings.filter((x) => x.group === 'vitals');
+  const blood = findings.filter((x) => x.group === 'blood');
+  const scan = findings.filter((x) => x.group === 'scan');
+  const outside = findings.filter((x) => x.status === 'high' || x.status === 'low');
+  const borderline = findings.filter((x) => x.status === 'borderline');
+  const actions = recommendedActions(f, band, headline.kind, view.history);
+  // sections without data are left out, so the numbers are counted as they are shown
+  let section = 0;
+  const num = () => ++section;
+  const sourceOf = (key: string) => modelInputs.find((m) => m.key === key)?.source;
+  // what moved the model's result, compared with the average patient it was trained on
+  const factors =
+    headline.kind === 'model' && view.cad
+      ? [...view.cad.raising.map((x) => ({ ...x, up: true })), ...view.cad.lowering.map((x) => ({ ...x, up: false }))]
+      : [];
+  const maxShift = Math.max(0.01, ...factors.map((x) => Math.abs(x.shift)));
+  const missing = [
+    ...modelInputs.filter((m) => m.source === 'typical').map((m) => m.label),
+    ...view.history.filter((h) => h.value === undefined && h.key !== 'priorCVD' && !(h.key === 'diabetes' && sourceOf('diabetes') === 'report')).map((h) => h.label),
+  ];
+  const resultText = headline.kind === 'model' ? `${formatChance(headline.probability)} (${band} risk)` : 'title' in headline ? headline.title : 'Not enough data';
+
+  // Each section is captured on its own and moved to the next page when it doesn't fit, so no
+  // table row or line of text is cut in half between two pages.
   const downloadPdf = async () => {
     if (!ref.current) return;
     setBusy(true);
+    setPdfError(false);
+    // html2canvas measures text with a small inline image; the app's "img { display: block }"
+    // reset makes it draw every line too low, so that is undone while the PDF is made
+    const fix = document.createElement('style');
+    fix.textContent = 'body > div > img { display: inline !important; }';
+    document.head.appendChild(fix);
     try {
-      const canvas = await html2canvas(ref.current, { scale: 2, backgroundColor: '#FFFFFF', logging: false });
       const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-      const w = 210;
-      const h = (canvas.height * w) / canvas.width;
-      const img = canvas.toDataURL('image/jpeg', 0.92);
-      let left = h;
-      let y = 0;
-      pdf.addImage(img, 'JPEG', 0, y, w, h);
-      left -= 297;
-      while (left > 0) {
-        y -= 297;
-        pdf.addPage();
-        pdf.addImage(img, 'JPEG', 0, y, w, h);
-        left -= 297;
+      const margin = 12;
+      const width = 210 - margin * 2;
+      const bottom = 297 - 16;
+      let y = margin;
+      for (const block of Array.from(ref.current.querySelectorAll<HTMLElement>('[data-pdf-block]'))) {
+        const canvas = await html2canvas(block, { scale: 2, backgroundColor: '#FFFFFF', logging: false });
+        if (!canvas.width || !canvas.height) continue;
+        const pxPerMm = canvas.width / width;
+        const height = canvas.height / pxPerMm;
+        if (y > margin && y + height > bottom) {
+          pdf.addPage();
+          y = margin;
+        }
+        // a single section taller than a page is split
+        let from = 0;
+        while (from < canvas.height) {
+          const take = Math.min(canvas.height - from, Math.floor((bottom - y) * pxPerMm));
+          const part = document.createElement('canvas');
+          part.width = canvas.width;
+          part.height = take;
+          part.getContext('2d')?.drawImage(canvas, 0, from, canvas.width, take, 0, 0, canvas.width, take);
+          pdf.addImage(part.toDataURL('image/jpeg', 0.92), 'JPEG', margin, y, width, take / pxPerMm);
+          y += take / pxPerMm;
+          from += take;
+          if (from < canvas.height) {
+            pdf.addPage();
+            y = margin;
+          }
+        }
+        y += 4;
+      }
+      const pages = pdf.getNumberOfPages();
+      pdf.setFontSize(8);
+      pdf.setTextColor(107, 114, 128);
+      for (let i = 1; i <= pages; i++) {
+        pdf.setPage(i);
+        pdf.text('Arohan cardiovascular report. Research prototype, not a diagnosis.', margin, 290);
+        pdf.text(`Page ${i} of ${pages}`, 210 - margin, 290, { align: 'right' });
       }
       pdf.save(`Cardiovascular_Report_${patientId.replace(/[^A-Za-z0-9-]/g, '')}_${today.toISOString().slice(0, 10)}.pdf`);
+    } catch (err) {
+      console.error('Report PDF failed:', err);
+      setPdfError(true);
     } finally {
+      fix.remove();
       setBusy(false);
     }
   };
@@ -92,72 +159,159 @@ export function ReportOnlyFullReport() {
         </button>
       </div>
 
+      {pdfError && <p className="rofr-error print-hide" role="alert">The PDF could not be made. Please try again, or use Print and choose “Save as PDF”.</p>}
+
       <article className="rofr-page" ref={ref}>
-        <header className="rofr-head">
+        <header className="rofr-head" data-pdf-block>
           <div>
-            <span className="rofr-eyebrow">AROHAN · CARDIOVASCULAR REPORT</span>
-            <h1>{patientId}</h1>
+            <span className="rofr-eyebrow">AROHAN · PRECISION CARDIOVASCULAR RISK INTELLIGENCE PLATFORM</span>
+            <h1>Patient Cardiovascular Report</h1>
             <p>
               Generated {today.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })} from{' '}
-              {view.reportCount > 1 ? `${view.reportCount} uploaded reports` : 'your uploaded report'}
-              {report?.reportDate ? ` (report dated ${report.reportDate})` : ''}. Name and report ID removed.
+              {view.reportCount > 1 ? `${view.reportCount} uploaded reports` : 'your uploaded report'}. Name and report ID removed.
             </p>
           </div>
-          <dl className="rofr-who">
-            <div><dt>Age</dt><dd>{f.age !== undefined ? `${f.age} years` : 'Not in report'}</dd></div>
-            <div><dt>Sex</dt><dd>{f.sex === 'male' ? 'Male' : f.sex === 'female' ? 'Female' : 'Not in report'}</dd></div>
-          </dl>
         </header>
 
-        <section className={`rofr-result rofr-band-${(band ?? 'none').toLowerCase()}`}>
-          <div className="rofr-result-value">
-            <strong>{headline.kind === 'model' ? formatChance(headline.probability) : band ? 'High' : '—'}</strong>
-            <span>{band ? `${band} risk` : 'No result'}</span>
-          </div>
-          <div>
-            <h2>{headline.kind === 'none' ? 'Result' : headline.title}</h2>
-            <p>{headline.kind === 'none' ? '' : headline.detail}</p>
-            {assumed.length > 0 && <p className="rofr-muted">Not in your report, so assumed: {assumed.join(', ')}.</p>}
-          </div>
-        </section>
-
-        <section>
-          <h2>Values read from your report</h2>
-          {values.length > 0 ? (
-            <table className="rofr-table">
-              <thead><tr><th>Value</th><th>Result</th></tr></thead>
-              <tbody>
-                {values.map((d, i) => (
-                  <tr key={`${d.fieldKey}-${i}`}>
-                    <td>{d.parameter}</td>
-                    <td>{String(d.value)}{d.unit ? ` ${d.unit}` : ''}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          ) : (
-            <p className="rofr-muted">No values were read.</p>
-          )}
-          {notUsed.length > 0 && <p className="rofr-muted">Also in your report, not used by the app: {notUsed.join(', ')}.</p>}
-        </section>
-
-        <section>
-          <h2>Your heart</h2>
-          <p>
-            <strong>Stage {stage.stage}: {stage.stageName}.</strong> Set from {BASIS_TEXT[progression.basis] ?? 'your report'}. The 3D heart in the
-            app shows this stage; it is an illustration, not an image of your heart.
+        <section data-pdf-block>
+          <h2>{num()}. Patient summary</h2>
+          <dl className="rofr-grid">
+            <div><dt>Patient ID</dt><dd>{patientId}</dd></div>
+            <div><dt>Age</dt><dd>{f.age !== undefined ? `${f.age} years` : 'Not in report'}</dd></div>
+            <div><dt>Gender</dt><dd>{f.sex === 'male' ? 'Male' : f.sex === 'female' ? 'Female' : 'Not in report'}</dd></div>
+            <div><dt>Report date</dt><dd>{report?.reportDate ?? 'Not in report'}</dd></div>
+          </dl>
+          <p className="rofr-muted">
+            Data analysed: {vitals.length} vital sign{vitals.length === 1 ? '' : 's'}, {blood.length} blood test{blood.length === 1 ? '' : 's'},{' '}
+            {scan.length} heart scan finding{scan.length === 1 ? '' : 's'}.
           </p>
         </section>
 
-        {modelInputs.length > 0 && (
-          <section>
-            <h2>Risk model inputs</h2>
+        <section data-pdf-block>
+          <h2>{num()}. Cardiovascular risk result</h2>
+          <div className={`rofr-result rofr-band-${(band ?? 'none').toLowerCase()}`}>
+            <div className="rofr-result-value">
+              <strong>{headline.kind === 'model' ? formatChance(headline.probability) : band ? 'High' : '—'}</strong>
+              <span>{band ? `${band} risk` : 'No result'}</span>
+            </div>
+            <div>
+              <h3>{headline.kind === 'none' ? 'Result' : headline.title}</h3>
+              <p>{headline.kind === 'none' ? '' : headline.detail}</p>
+              {assumed.length > 0 && <p className="rofr-muted">Not in your report, so assumed: {assumed.join(', ')}.</p>}
+            </div>
+          </div>
+          {headline.kind === 'model' && (
+            <div className="rofr-tiers">
+              {CAD_BAND_LEGEND.map((b) => (
+                <div key={b.band} className={band === b.band ? `is-active rofr-tier-${b.band.toLowerCase()}` : ''}>
+                  <strong>{b.band}</strong>
+                  <span>{b.range}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        <section data-pdf-block>
+          <h2>{num()}. What does this result mean?</h2>
+          {headline.kind === 'model' ? (
+            <>
+              <p>
+                Out of 100 patients with values like these, the model expects about {Math.min(99, Math.max(1, Math.round(headline.probability * 100)))} to have a heart
+                artery narrowed by 50% or more. It is an estimate, not a finding.
+              </p>
+              {f.stenosisSeverity && (
+                <p>
+                  <strong>Your heart scan is a direct finding and should be given more weight than this estimate.</strong> The model does not use
+                  scan results.
+                </p>
+              )}
+              {assumed.length >= 3 && (
+                <p>
+                  <strong>Read this result with care:</strong> {assumed.length} of the model’s {modelInputs.length} inputs were not in your report,
+                  so the real risk could be higher or lower.
+                </p>
+              )}
+            </>
+          ) : (
+            <p>{headline.kind === 'none' ? '' : headline.detail}</p>
+          )}
+        </section>
+
+        {vitals.length > 0 && (
+          <section data-pdf-block>
+            <h2>{num()}. Vital signs</h2>
+            <FindingsTable rows={vitals} />
+          </section>
+        )}
+
+        <section data-pdf-block>
+          <h2>{num()}. Blood tests</h2>
+          {blood.length > 0 ? <FindingsTable rows={blood} /> : <p className="rofr-muted">No supported blood tests were read from your report.</p>}
+          {notUsed.length > 0 && <p className="rofr-muted">Also in your report, not used by the app: {notUsed.join(', ')}.</p>}
+          <p className="rofr-muted">Usual ranges are general guide values for adults. Your lab’s own range comes first.</p>
+        </section>
+
+        <section data-pdf-block>
+          <h2>{num()}. Heart scan findings</h2>
+          {scan.length > 0 ? <FindingsTable rows={scan} /> : <p className="rofr-muted">No heart scan values were read from your report.</p>}
+        </section>
+
+        <section data-pdf-block>
+          <h2>{num()}. Medical history</h2>
+          <table className="rofr-table">
+            <thead><tr><th>History</th><th>In your report</th></tr></thead>
+            <tbody>
+              {view.history.map((h) => (
+                <tr key={h.key}>
+                  <td>{h.label}</td>
+                  <td className={h.value ? '' : 'rofr-muted'}>{h.value ?? 'Not in report'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+
+        {factors.length > 0 && (
+          <section data-pdf-block>
+            <h2>{num()}. Why this result? Main contributing factors</h2>
+            <p className="rofr-muted">Compared with the average patient the model was trained on. A longer bar means a stronger effect.</p>
+            <div className="rofr-factors">
+              {factors.map((x) => (
+                <div key={x.key}>
+                  <span>
+                    {x.label}
+                    {sourceOf(x.key) === 'assumed-no' ? ' (assumed)' : ''}
+                  </span>
+                  <i><b className={x.up ? 'is-up' : 'is-down'} style={{ width: `${Math.max(4, (Math.abs(x.shift) / maxShift) * 100)}%` }} /></i>
+                  <em className={x.up ? 'is-up' : 'is-down'}>{x.up ? 'Raises risk' : 'Lowers risk'}</em>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
+        <section data-pdf-block>
+          <h2>{num()}. Heart stage</h2>
+          {limitedData ? (
+            <p><strong>Not enough data.</strong> Your report has no heart scan and too few values to show a heart stage.</p>
+          ) : (
+            <p>
+              <strong>Stage {stage.stage}: {stage.stageName}.</strong> Set from {BASIS_TEXT[progression.basis] ?? 'your report'}. The 3D heart in the
+              app shows this stage; it is an illustration, not an image of your heart.
+            </p>
+          )}
+        </section>
+
+        {headline.kind === 'model' && (
+          <section data-pdf-block>
+            <h2>{num()}. Values used by the risk model</h2>
             <table className="rofr-table">
               <thead><tr><th>Input</th><th>Value used</th><th>Where it came from</th></tr></thead>
               <tbody>
                 {modelInputs.map((m) => (
                   <tr key={m.key}>
-                    <td>{m.label}</td>
+                    <td>{m.key === 'male' ? 'Sex' : m.label}</td>
                     <td>{m.value}</td>
                     <td className={m.source === 'report' ? '' : 'rofr-muted'}>{SOURCE_LABEL[m.source]}</td>
                   </tr>
@@ -167,17 +321,37 @@ export function ReportOnlyFullReport() {
           </section>
         )}
 
+        <section data-pdf-block>
+          <h2>{num()}. Recommended actions</h2>
+          <div className="rofr-actions-grid">
+            <div><h3>Discuss with your doctor</h3><ul>{actions.doctor.map((a) => <li key={a}>{a}</li>)}</ul></div>
+            <div><h3>Lifestyle</h3><ul>{actions.lifestyle.map((a) => <li key={a}>{a}</li>)}</ul></div>
+            <div><h3>Monitoring</h3><ul>{actions.monitoring.map((a) => <li key={a}>{a}</li>)}</ul></div>
+          </div>
+          <p className="rofr-muted">General information from fixed rules, not personal medical advice.</p>
+        </section>
+
+        <div data-pdf-block>
         <section>
-          <h2>Next steps</h2>
-          <ul>
-            {nextSteps(f, band, headline.kind).map((s) => <li key={s}>{s}</li>)}
-          </ul>
+          <h2>{num()}. Executive summary</h2>
+          <table className="rofr-table rofr-summary">
+            <tbody>
+              <tr><th>Result</th><td><strong>{resultText}</strong></td></tr>
+              <tr><th>Outside usual range</th><td>{outside.length ? outside.map((x) => `${x.label} ${x.value}`).join(', ') : 'None of the values read'}</td></tr>
+              <tr><th>Borderline</th><td>{borderline.length ? borderline.map((x) => `${x.label} ${x.value}`).join(', ') : 'None of the values read'}</td></tr>
+              {factors.some((x) => x.up) && (
+                <tr><th>Main risk factors</th><td>{factors.filter((x) => x.up).map((x) => x.label).join(', ')}</td></tr>
+              )}
+              <tr><th>Not in the report</th><td>{missing.length ? missing.join(', ') : 'Nothing the risk model needs'}</td></tr>
+            </tbody>
+          </table>
         </section>
 
         <footer className="rofr-foot">
           Research prototype by Hasprana Health Care Solutions. The risk model was trained on patients referred for angiography and is
           not a diagnosis or medical advice. Discuss your results with a doctor.
         </footer>
+        </div>
       </article>
     </div>
   );
