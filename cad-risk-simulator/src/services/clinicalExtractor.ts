@@ -65,7 +65,7 @@ export const COMMON_UNSUPPORTED_TESTS: { name: string; pattern: RegExp }[] = [
   { name: 'White Blood Cell Count (WBC)', pattern: /\b(?:White\s+Blood\s+Cell|WBC(?:\s+Count)?|Leukocyte\s+Count)\b/i },
   { name: 'Red Blood Cell Count (RBC)', pattern: /\b(?:Red\s+Blood\s+Cell|RBC(?:\s+Count)?(?!\s+antigen)|Erythrocyte\s+Count)\b/i },
   { name: 'Estimated GFR (eGFR)', pattern: /\b(?:Estimated\s+GFR|eGFR|GFR)\b/i },
-  { name: 'Total Bilirubin', pattern: /\b(?:Total\s+)?Bilirubin\b/i },
+  { name: 'Total Bilirubin', pattern: /(?<!Urine\s+)(?<!Total\s+)\b(?:Total\s+)?Bilirubin\b/i },
   { name: 'ALT / SGPT', pattern: /\b(?:ALT|SGPT|Alanine\s+Aminotransferase)\b/i },
   { name: 'AST / SGOT', pattern: /\b(?:AST|SGOT|Aspartate\s+Aminotransferase)\b/i },
   { name: 'Alkaline Phosphatase (ALP)', pattern: /\b(?:Alkaline\s+Phosphatase|ALP)\b/i },
@@ -293,7 +293,10 @@ export function parseClinicalText(rawText: string, pageNumber?: number): Extract
   const text = cleanOcrText(rawText).replace(
     /\b(\d{1,3})\s*Y(?:(?:ea)?rs?)?\.?[ ,]*\d{1,2}\s*M(?:onths?|ths?)?\b\.?(?:[ ,]*\d{1,2}\s*D(?:ays?)?\b\.?)?/gi,
     '$1 Y '
-  );
+  )
+  // A long test name can wrap, leaving the sample type on its own line between the name and its
+  // value ("LDL CHOLESTEROL - (DIRECT LDL) ," / "SERUM" / "122.00 mg/dL"): join them again.
+  .replace(/,[ \t]*\n\s*((?:SERUM|(?:NAF\s+)?PLASMA|WHOLE\s+BLOOD)(?:\s+EDTA)?)[ \t]*\n\s*(?=\d)/gi, ', $1 ');
   const fields: ReportFields = {};
   const parameterDetails: ExtractedParameterDetail[] = [];
   let count = 0;
