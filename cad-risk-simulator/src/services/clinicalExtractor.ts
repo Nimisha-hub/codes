@@ -378,6 +378,13 @@ export function parseClinicalText(rawText: string, pageNumber?: number): Extract
     }
   }
 
+  // Age and sex printed right after the name: "Name: Mrs Asha Rao 55 years Female"
+  if (fields.age === undefined) {
+    const besideName = text.match(/(?:^|\n)[ \t]*(?:Patient|Pt\.?|Name)\b[^\n\d]{0,60}?\b(\d{1,3})\s*(?:Years?|Yrs?|Y)\b\.?(?:\s*old)?\s*[/\\|,-]?\s*(?:Male|Female|M|F)\b/i);
+    const age = besideName ? parseInt(besideName[1], 10) : NaN;
+    if (age >= 1 && age <= 120) fields.age = age;
+  }
+
   // Gender / Sex. Checked in order; the first that finds one wins:
   //   1. its own label:         "Sex : Female", "Gender: F"
   //   2. a combined label:      "Age/Sex : 52 Yrs/F", "Age / Gender : 34 Y / Female", "Sex/Age : F/52"
@@ -544,7 +551,7 @@ export function parseClinicalText(rawText: string, pageNumber?: number): Extract
   // counts; a stress test's max / peak / target heart rate is not the resting rate.
   const NOT_RESTING = String.raw`(?<!(?:Max(?:imum|\.)?|Peak|Target|Predicted|Achieved)\s+)`;
   const hrEntity = new RegExp(
-    String.raw`(?:${NOT_RESTING}Heart\s+Rate|Resting\s+(?:Heart\s+Rate|HR)|(?:Ventricular|Atrial)\s+Rate|^\s*Rate\b|Pulse\s+Rate|Pulse|${NOT_RESTING}\bHR\b|\bP\.?R\.?\b(?!\s*interval))`,
+    String.raw`(?:${NOT_RESTING}Heart\s+Rate|Resting\s+(?:Heart\s+Rate|HR)|(?:Vent(?:ricular|\.)?|Atrial)\s+Rate|^\s*Rate\b|Pulse\s+Rate|Pulse|${NOT_RESTING}\bHR\b|\bP\.?R\.?\b(?!\s*interval))`,
     'i'
   );
   // "hr" is also short for hour on blood reports ("8 hr fasting", "24 hrs urine", "2 hr PP"): those
@@ -846,10 +853,13 @@ export function parseClinicalText(rawText: string, pageNumber?: number): Extract
   // 15. Fasting Blood Glucose (mg/dL or mmol/L)
   // "Fasting (8 hr) 91", "Post prandial 2 hrs 140": the hours are not the result
   // (a lab may break the line inside the hours: "POST PRANDIAL (PP), 2 / HOURS , PLASMA (2 / HR) / 89 mg/dL")
-  const sugarText = text.replace(/\(?\s*(?<![\d.])\b(?:1\d|2[0-4]|[1-9])(?:\s*-\s*\d{1,2})?\s*-?\s*(?:hrs?|hours?)\b\.?\s*\)?\s*/gi, ' ');
+  const sugarText = text.replace(/\(?\s*(?<![\d.])\b(?:1\d|2[0-4]|[1-9])(?:\s*-\s*\d{1,2})?\s*-?\s*(?:hrs?|hours?)\b\.?\s*\)?\s*/gi, ' ')
+    // "F.B.S." and "P.P.B.S" are printed with dots by some labs
+    .replace(/\bF\.\s?B\.\s?S\b\.?/gi, 'FBS')
+    .replace(/\bP\.\s?P\.\s?B\.\s?S\b\.?/gi, 'PPBS');
   const fbs = extractNumericMetric(
     sugarText,
-    /(?:Fasting\s+(?:Blood\s+|Plasma\s+)?(?:Glucose|Sugar)|(?:Blood\s+|Plasma\s+)?Glucose[,\s\-–\/(]+\s*(?:Fasting|FBS)|Glucose\s*\(\s*(?:Fasting|FBS)[^)]*\)|FBS\b|FPG\b)/i,
+    /(?:Fasting\s+(?:Blood\s+|Plasma\s+)?(?:Glucose|Sugar)|(?:Blood\s+|Plasma\s+)?(?:Glucose|Sugar)[,\s\-–\/(]+\s*(?:Fasting|FBS)|(?:Glucose|Sugar)\s*\(\s*F\s*\)|Glucose\s*\(\s*(?:Fasting|FBS)[^)]*\)|FBS\b|FPG\b)/i,
     30,
     600,
     (val, unit) => (unit && /mmol/i.test(unit) ? val * 18.0182 : val)
@@ -871,7 +881,7 @@ export function parseClinicalText(rawText: string, pageNumber?: number): Extract
   // 16. Postprandial Blood Glucose (PPBS) (mg/dL or mmol/L)
   const ppbs = extractNumericMetric(
     sugarText,
-    /(?:(?:Glucose\s+)?Post\s*[-–]?\s*Prandial(?:\s+(?:Blood\s+|Plasma\s+)?(?:Glucose|Sugar))?|Glucose\s+Post\s*Prandial(?:\s*\(PPBS\))?|PPBS\b|Postprandial\s+(?:Blood\s+|Plasma\s+)?Glucose)/i,
+    /(?:(?:Glucose\s+)?Post\s*[-–]?\s*Prandial(?:\s+(?:Blood\s+|Plasma\s+)?(?:Glucose|Sugar))?|Glucose\s+Post\s*Prandial(?:\s*\(PPBS\))?|PPBS\b|(?:Glucose|Sugar)[,\s\-–(]+PP\b\)?|Postprandial\s+(?:Blood\s+|Plasma\s+)?Glucose)/i,
     40,
     600,
     (val, unit) => (unit && /mmol/i.test(unit) ? val * 18.0182 : val)
@@ -1202,17 +1212,28 @@ export function parseClinicalText(rawText: string, pageNumber?: number): Extract
     // After "is" only words that lead to the condition may follow ("is a known diabetic"): lab
     // comments such as "HbA1c is recommended by American Diabetes Association" are not history.
     // Narrative: "K/C/O type 2 diabetes and hypertension", "non-smoker", "typical angina"
-    const neg = (m: RegExpMatchArray | null) => !!m && HISTORY_NEG.test(sentence.slice(0, m.index));
+    // A "no" counts when it stands before the condition ("no h/o DM, HTN") or inside the list
+    // ("K/C/O HTN, no DM"). "K/C/O" / "known" starts a new statement: "No h/o DM, K/C/O HTN".
+    const neg = (m: RegExpMatchArray | null) => {
+      if (!m) return false;
+      const before = sentence.slice(0, m.index);
+      const scope = /^(?:k\/c|known)/i.test(m[0]) ? before.split(/[,;]|\bbut\b/i).pop()! : before;
+      return HISTORY_NEG.test(scope) || HISTORY_NEG.test(m[0]);
+    };
+    // the same sentence with list marks as spaces, so every item of "HTN, DM & CKD" is seen
+    const list = sentence.replace(/[,&+]/g, ' ');
+    // blood pressure or diabetes of a relative is not the patient's own
+    const aboutRelative = /\b(?:family|father|mother|brother|sister|parents?|siblings?|maternal|paternal|f\/h)\b/i.test(sentence);
     let m: RegExpMatchArray | null;
     if (/\b(?:non\s*-?\s*hypertensive|not\s+(?:a\s+)?(?:known\s+)?hypertensive|normotensive)\b/i.test(sentence)) setHistory('hypertension', false, sentence);
-    else if ((m = sentence.match(/\b(?:known\s+(?:case\s+of\s+)?|k\/c\/[o0]{1,2}\s+|h\/o\s+|history\s+of\s+|known\s+)(?:\w+\s+){0,6}?(?:systemic\s+)?(?:hypertension|hypertensive|HTN)\b|\bis\s+(?:(?:a|an|also|known|case|of|and|type|1|2|I|II|hypertensive|diabetic|systemic)\s+){0,6}?(?:hypertension|hypertensive|HTN)\b|\bhypertensive\s+(?:on|since|for)\b|\bon\s+anti-?hypertensive/i)))
+    else if (!aboutRelative && (m = list.match(/\b(?:known\s+(?:case\s+of\s+)?|k\/c\/[o0]{1,2}\s+|h\/o\s+|history\s+of\s+|known\s+)(?:\w+\s+){0,6}?(?:systemic\s+)?(?:hypertension|hypertensive|HTN)\b|\bis\s+(?:(?:a|an|also|known|case|of|and|type|1|2|I|II|hypertensive|diabetic|systemic)\s+){0,6}?(?:hypertension|hypertensive|HTN)\b|\bhypertensive\s+(?:on|since|for)\b|\bon\s+anti-?hypertensive/i)))
       setHistory('hypertension', !neg(m), sentence);
     if (/\bnon\s*-?\s*diabetic\b|\bnot\s+(?:a\s+)?(?:known\s+)?diabetic\b/i.test(sentence)) setHistory('diabetes', false, sentence);
-    else if ((m = sentence.match(/\b(?:known\s+(?:case\s+of\s+)?|k\/c\/[o0]{1,2}\s+|h\/o\s+|history\s+of\s+|known\s+(?:a\s+)?)(?:\w+\s+){0,6}?(?:type\s*(?:2|II|1|I)\s+)?(?:diabetes(?:\s+mellitus)?|diabetic|T2DM|T1DM|DM)\b|\bis\s+(?:(?:a|an|also|known|case|of|and|type|1|2|I|II|hypertensive|diabetic|systemic)\s+){0,6}?(?:diabetic|T2DM|T1DM)\b|\bdiabetic\s+(?:on|since|for)\b|\bon\s+(?:metformin|insulin|oral\s+hypoglyc\w*|OHAs?)\b/i)))
+    else if (!aboutRelative && (m = list.match(/\b(?:known\s+(?:case\s+of\s+)?|k\/c\/[o0]{1,2}\s+|h\/o\s+|history\s+of\s+|known\s+(?:a\s+)?)(?:\w+\s+){0,6}?(?:type\s*(?:2|II|1|I)\s+)?(?:diabetes(?:\s+mellitus)?|diabetic|T2DM|T1DM|DM)\b|\bis\s+(?:(?:a|an|also|known|case|of|and|type|1|2|I|II|hypertensive|diabetic|systemic)\s+){0,6}?(?:diabetic|T2DM|T1DM)\b|\bdiabetic\s+(?:on|since|for)\b|\bon\s+(?:metformin|insulin|oral\s+hypoglyc\w*|OHAs?)\b/i)))
       setHistory('diabetes', !neg(m), sentence);
-    if (/\b(?:current|active)\s+smoker\b|\bsmokes\b|\bsmoking\s+\d+/i.test(sentence) && !HISTORY_NEG.test(sentence)) setHistory('smoking', 'current', sentence);
+    if (/\b(?:current|active|chronic|heavy)\s+smoker\b|^smoker(?=\s*(?:$|[,.;]|since\b|for\b|x\b))|\bsmokes\b|\bsmoking\s+\d+/i.test(sentence) && !HISTORY_NEG.test(sentence)) setHistory('smoking', 'current', sentence);
     else if (/\b(?:ex|former|past)\s*-?\s*smoker\b|\b(?:quit|stopped)\s+smoking\b/i.test(sentence)) setHistory('smoking', 'former', sentence);
-    else if (/\bnon\s*-?\s*smoker\b|\bnever\s+smok\w*|\bdoes\s+not\s+smoke\b|\bden(?:ies|ied)\s+smoking\b|\bno\s+(?:h\/o\s+|history\s+of\s+)?(?:smoking|tobacco)\b/i.test(sentence)) setHistory('smoking', 'never', sentence);
+    else if (/\bnot\s+(?:a\s+)?smoker\b|\bnon\s*-?\s*smoker\b|\bnever\s+smok\w*|\bdoes\s+not\s+smoke\b|\bden(?:ies|ied)\s+smoking\b|\bno\s+(?:h\/o\s+|history\s+of\s+)?(?:smoking|tobacco)\b/i.test(sentence)) setHistory('smoking', 'never', sentence);
     if ((m = sentence.match(/\bfamily\s+history\s+(?:of\s+)?(?:\w+\s+){0,2}?(?:CAD|coronary|heart\s+(?:disease|attack)|IHD|MI\b|myocardial|cardiac)|\b(?:father|mother|brother|sister|parent)\s+(?:had|has|with|died\s+of)\s+(?:an?\s+)?(?:\w+\s+){0,2}?(?:heart\s+attack|MI\b|myocardial|CAD|coronary)/i)))
       setHistory('familyHistoryCAD', !neg(m), sentence);
     if ((m = sentence.match(/\batypical\s+(?:angina|chest\s+pain)\b|\bnon-?cardiac\s+chest\s+pain\b/i))) setHistory('chestPain', neg(m) ? undefined : 'atypical', sentence);
@@ -1248,8 +1269,14 @@ export function parseClinicalText(rawText: string, pageNumber?: number): Extract
 
   // 23. Detect common unsupported clinical parameters and report as unmapped
   const unmappedDetected: string[] = lpaInNmol ? ['Lipoprotein(a) in nmol/L (app needs mg/dL)'] : [];
-  for (const testItem of COMMON_UNSUPPORTED_TESTS) {
-    if (testItem.pattern.test(text)) {
+  // Not proof that a test was done: the package or sponsor line ("AHC MALE - TMT - PAN INDIA") and,
+  // for blood tests, the lab's explanations ("...and abnormal vitamin D and protein levels").
+  const withoutPackage = text.split('\n').filter((l) => !/\bPAN\s+INDIA\b|\bSponsor\b/i.test(l));
+  const wholeText = withoutPackage.join('\n');
+  const resultLines = withoutPackage.filter((l) => (l.match(/\b[a-z]{3,}\b/g) ?? []).length < 5).join('\n');
+  const firstHeartTest = COMMON_UNSUPPORTED_TESTS.findIndex((t) => t.name.startsWith('Ejection Fraction'));
+  for (const [i, testItem] of COMMON_UNSUPPORTED_TESTS.entries()) {
+    if (testItem.pattern.test(i < firstHeartTest ? resultLines : wholeText)) {
       unmappedDetected.push(testItem.name);
     }
   }
@@ -1481,7 +1508,12 @@ export async function extractFromPdf(
       try {
         if (typeof document !== 'undefined') {
           // Browser environment: render page to canvas
-          const viewport = page.getViewport({ scale: 2.0 });
+          // About 300 dpi for an A4 page: at a lower size small print and decimal points are misread.
+          // The longer side is limited so phones don't run out of memory.
+          const size = page.getViewport({ scale: 1.0 });
+          const viewport = page.getViewport({
+            scale: Math.min(2480 / Math.min(size.width, size.height), 3600 / Math.max(size.width, size.height)),
+          });
           const canvas = document.createElement('canvas');
           canvas.width = viewport.width;
           canvas.height = viewport.height;
