@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
-import { crossSection, distalFlowPct, flowColor } from './lib/risk'
+import { crossSection, distalFlowPct } from './lib/risk'
 
 const FLOW_URL = '/models/arohan/flow_paths.json'
 const SPEED = 38 // path points per second at 72 bpm (~3.8 cm/s); points are ~1 mm apart
@@ -13,7 +13,9 @@ const FADE_IN = 8 // points after the narrowing over which the colour shifts
 // Particle size per camera stop (multiplies the vessel radius) so the flow reads at every zoom
 const SIZE = { full: 0, cardio: 1.9, heart: 1.6, narrowing: 0.55 }
 
-const NORMAL = new THREE.Color('#ff2a3d')
+const NORMAL = new THREE.Color('#7a0009') // very dark red
+const PURPLE = new THREE.Color('#6a1fa8') // after the plaque: less oxygen gets through
+const NEARLY_BLACK = new THREE.Color('#1d1030')
 const ARREST_BLUE = new THREE.Color('#3a4fb8')
 const UP = new THREE.Vector3(0, 1, 0)
 
@@ -95,6 +97,10 @@ export default function BloodFlow({ beatRef, stenRef, heartRate = 72, stop = 'he
         toneMapped: false,
         transparent: true, // drawn after the arteries, so it shows inside them
         depthWrite: false,
+        // the heart muscle must not swallow cells that run close to its surface
+        polygonOffset: true,
+        polygonOffsetFactor: -4,
+        polygonOffsetUnits: -3000,
       }),
     []
   )
@@ -135,7 +141,8 @@ export default function BloodFlow({ beatRef, stenRef, heartRate = 72, stop = 'he
     // share of cells that get past the narrowing; matches the % shown on the page
     const pass = (distalFlowPct(s) / 100) * (1 - occlusion)
     const channel = crossSection(s).rChannel // channel radius left at the narrowing (1 = open)
-    tmp.reduced.set(flowColor(Math.max(s, occlusion)))
+    const starved = Math.max(s, occlusion)
+    tmp.reduced.copy(NORMAL).lerp(PURPLE, Math.min(1, starved * 2.2)).lerp(NEARLY_BLACK, Math.max(0, starved - 0.6))
     // all blood darkens to blue as the heart stops
     tmp.upstream.copy(NORMAL).lerp(ARREST_BLUE, arrest)
     tmp.reduced.lerp(ARREST_BLUE, arrest * 0.5)
@@ -211,7 +218,7 @@ export default function BloodFlow({ beatRef, stenRef, heartRate = 72, stop = 'he
         dummy.updateMatrix()
         mesh.setMatrixAt(i, dummy.matrix)
 
-        // red before the narrowing, shifting to flowColor(s) past it
+        // dark red before the narrowing, shifting to purple past it
         tmp.col.copy(tmp.upstream).lerp(tmp.reduced, after).multiplyScalar(pt.shade)
         mesh.setColorAt(i, tmp.col)
       })

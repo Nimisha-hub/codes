@@ -187,6 +187,8 @@ export interface UploadedReport {
   reportDate?: string;
   facilityName?: string;
   extractedFields?: ReportFields;
+  /** the blood pressure readings that were averaged, when there was more than one */
+  bpReadings?: { systolic: number; diastolic: number }[];
   extractedCount?: number;
   parameterDetails?: ExtractedParameterDetail[];
   unmappedFields?: string[];

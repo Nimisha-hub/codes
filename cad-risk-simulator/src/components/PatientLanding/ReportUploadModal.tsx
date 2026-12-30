@@ -1,5 +1,5 @@
 // Report validation and extraction fixes: Nimisha (Dec 2026)
-import { useState, useRef, useMemo, useCallback } from 'react';
+import { useState, useRef, useMemo, useCallback, useEffect } from 'react';
 import {
   Dialog,
   DialogContent,
@@ -13,6 +13,8 @@ import {
   mergeExtractedReports,
   type ProcessedReportInput,
 } from '@/services/multiReportMerger';
+import { BpReadingsCard } from '@/components/ReportUpload/BpReadingsCard';
+import { averageBp, emptyRows, readingsFromText, rowProblem, toRow, validReadings, type BpRow } from '@/features/bpReadings';
 import {
   UploadCloud,
   FileText,
@@ -62,6 +64,7 @@ export function ReportUploadModal({ open, onOpenChange, onReportApplied }: Repor
   const [isProcessingBatch, setIsProcessingBatch] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const bpFromReport = useRef(0); // rows filled from the report
 
   const setUploadedReport = useSimStore((s) => s.setUploadedReport);
   const setUploadedReports = useSimStore((s) => s.setUploadedReports);
@@ -309,6 +312,29 @@ export function ReportUploadModal({ open, onOpenChange, onReportApplied }: Repor
     return mergeExtractedReports(processedInputs, conflictResolutions);
   }, [processedInputs, conflictResolutions]);
 
+  // Blood pressure: up to three readings, filled from the report where it gives them.
+  const reportBp = useMemo(() => {
+    if (successfulItems.length === 1) {
+      const several = readingsFromText(successfulItems[0].result.rawText ?? '');
+      if (several.length > 0) return several;
+    }
+    const { systolic, diastolic } = mergedData?.mergedFields ?? {};
+    return systolic !== undefined && diastolic !== undefined ? [{ systolic, diastolic }] : [];
+  }, [successfulItems, mergedData]);
+  const reportBpKey = reportBp.map((r) => `${r.systolic}/${r.diastolic}`).join(' ');
+  const [bpRows, setBpRows] = useState<BpRow[]>(emptyRows);
+  useEffect(() => {
+    // the report's readings go first; readings typed by hand stay
+    setBpRows((prev) => {
+      const typed = prev.filter((r, i) => i >= bpFromReport.current && (r.systolic || r.diastolic));
+      bpFromReport.current = reportBp.length;
+      return [...reportBp.map(toRow), ...typed, ...emptyRows()].slice(0, 3);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reportBpKey]);
+  const bpReadings = validReadings(bpRows);
+  const bpProblem = bpRows.some((r) => rowProblem(r));
+
   // Handle conflict choice selection
   const handleSelectConflictOption = (fieldKey: string, sourceIndex: number) => {
     setConflictResolutions((prev) => ({
@@ -325,7 +351,9 @@ export function ReportUploadModal({ open, onOpenChange, onReportApplied }: Repor
       ? 'Remove the other patient\'s report first.'
       : mergedData.hasUnresolvedConflicts
         ? 'Choose a value for each discrepancy above.'
-        : null;
+        : bpProblem
+          ? 'Correct the blood pressure readings above.'
+          : null;
 
   // Apply merged results to the Arohan patient simulation state
   const handleApplyToPatient = () => {
@@ -367,6 +395,24 @@ export function ReportUploadModal({ open, onOpenChange, onReportApplied }: Repor
         ? successfulItems[0].name
         : `${successfulItems.length} Reports Applied (${successfulItems.map((i) => i.name).join(', ')})`;
 
+    // The blood pressure used is the average of the readings; the readings themselves are kept too.
+    const bpAverage = averageBp(bpReadings);
+    const appliedFields = bpAverage ? { ...mergedData.mergedFields, ...bpAverage } : mergedData.mergedFields;
+    const bpChanged = bpAverage && bpReadings.map((r) => `${r.systolic}/${r.diastolic}`).join(' ') !== `${mergedData.mergedFields.systolic}/${mergedData.mergedFields.diastolic}`;
+    const appliedDetails = bpChanged
+      ? [
+          ...mergedData.parameterDetails.filter((d) => d.fieldKey !== 'systolic' && d.fieldKey !== 'diastolic'),
+          {
+            parameter: bpReadings.length > 1 ? `Blood Pressure (average of ${bpReadings.length} readings)` : 'Blood Pressure (entered)',
+            fieldKey: 'systolic' as const,
+            value: `${bpAverage.systolic}/${bpAverage.diastolic}`,
+            unit: 'mmHg',
+            status: 'accepted' as const,
+            rawSnippet: `Readings: ${bpReadings.map((r) => `${r.systolic}/${r.diastolic}`).join(', ')}`,
+          },
+        ]
+      : mergedData.parameterDetails;
+
     const reportDates = [...new Set(successfulItems.filter((i) => i.reportDate).map((i) => dayFirstDate(i.reportDate!)))];
     const primaryReport: UploadedReport = {
       id: 'merged-report',
@@ -375,9 +421,10 @@ export function ReportUploadModal({ open, onOpenChange, onReportApplied }: Repor
       fileUrl: URL.createObjectURL(successfulItems[0].file),
       fileType: successfulItems[0].format,
       status: 'applied',
-      extractedFields: mergedData.mergedFields,
+      extractedFields: appliedFields,
+      bpReadings: bpReadings.length > 1 ? bpReadings : undefined,
       extractedCount: mergedData.totalExtractedCount,
-      parameterDetails: mergedData.parameterDetails,
+      parameterDetails: appliedDetails,
       unmappedFields: mergedData.unmappedFields,
       // several reports with different dates: all of them are listed
       reportDate: reportDates.length > 0 ? reportDates.join('; ') : undefined,
@@ -389,7 +436,7 @@ export function ReportUploadModal({ open, onOpenChange, onReportApplied }: Repor
     };
 
     // 3. Synchronize with Zustand simulation store
-    setReportFields(mergedData.mergedFields);
+    setReportFields(appliedFields);
     setUploadedReport(primaryReport);
     setUploadedReports(individualReports);
     setReportConflicts(mergedData.conflicts);
@@ -403,6 +450,8 @@ export function ReportUploadModal({ open, onOpenChange, onReportApplied }: Repor
   const handleReset = () => {
     setItems([]);
     setConflictResolutions({});
+    bpFromReport.current = 0;
+    setBpRows(emptyRows());
     setDuplicateNotice(null);
     setIsProcessingBatch(false);
     if (fileInputRef.current) fileInputRef.current.value = '';
@@ -735,6 +784,10 @@ export function ReportUploadModal({ open, onOpenChange, onReportApplied }: Repor
                     })}
                   </div>
                 </div>
+              )}
+
+              {mergedData && mergedData.patientMismatch.length === 0 && (
+                <BpReadingsCard rows={bpRows} onChange={setBpRows} fromReport={reportBp.length} />
               )}
 
               {/* Combined Extracted Parameters Summary */}
