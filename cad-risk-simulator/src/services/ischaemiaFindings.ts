@@ -66,7 +66,8 @@ function negated(carried: string, before: string, hit: string, after: string): b
 }
 
 export function findIschaemia(source: string): { key: IschaemiaKey; snippet: string }[] {
-  const text = source.replace(/(?<![\w+])\+\s?ve\b/gi, 'positive').replace(/(?<!\w)[-–]\s?ve\b/gi, 'negative');
+  // a package or sponsor name ("AHC MALE - TMT - PAN INDIA") is not proof that a test was done
+  const text = source.split('\n').filter((l) => !/\bPAN\s+INDIA\b|\bSponsor\b/i.test(l)).join('\n').replace(/(?<![\w+])\+\s?ve\b/gi, 'positive').replace(/(?<!\w)[-–]\s?ve\b/gi, 'negative');
   const found = new Map<IschaemiaKey, string>();
   const stressReport = new RegExp(`\\b(?:${STRESS_TEST}|Bruce\\s+protocol)\\b`, 'i').test(
     // a stress test that is only advised doesn't make this a stress test report

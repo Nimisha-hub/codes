@@ -398,6 +398,8 @@ async function runTests() {
     ['TMT\nST depression was not observed at any stage', ''],
     ['ECHOCARDIOGRAPHY\nRWMA (-)', ''],
     ['TMT Report. ST depression max 0 mm', ''],
+    ['AHC MALE - TMT - PAN INDIA\nECG: lateral ischaemia, ST depression in V5', 'Ecg'],
+    ['AHC MALE - TMT - PAN INDIA\nHBsAg Positive', ''],
     ['TMT -ve for inducible ischemia', ''],
     ['TREADMILL TEST\nThe test is inconclusive for inducible ischemia', ''],
     ['TMT advised to look for inducible ischaemia', ''],
