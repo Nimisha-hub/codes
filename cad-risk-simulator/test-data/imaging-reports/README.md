@@ -18,14 +18,15 @@ Fictional patients only. 17 heart test reports, each as a text PDF and a phone p
 `expected.json` has, per file, the values that must be read (and nothing else), the heart
 animation's stage after Apply, whether the CAD model gives a result, and the dashboard's
 headline (`imaging`: 50%+ narrowing in the report; `known-disease`: old heart attack, stent
-or bypass; `model`: the model's estimate; `insufficient`: not enough data in the report). The model needs the
+or bypass; `test-finding`: signs of reduced blood flow in a heart test; `model`: the model's estimate; `insufficient`: not enough data in the report). The model needs the
 patient's own blood pressure, heart rate and triglycerides; a report with none of these
 (most imaging reports) gives no model result rather than a result built on the demo
 patient's values.
 
-Known gap, on purpose in `expected.json`: signs of reduced blood flow (positive treadmill
-test, ST depression, wall-motion problem) are listed as "not used" in the upload box but
-change neither the heart nor the score.
+Signs of reduced blood flow (positive treadmill test, ST depression, reversible perfusion
+defect, regional wall-motion problem) lead the dashboard instead of the model's estimate
+(`src/services/ischaemiaFindings.ts`). They don't change the 3D heart, which then says its
+stage is not shown.
 
 Run from `cad-risk-simulator/`:
 

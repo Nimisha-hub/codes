@@ -4,7 +4,7 @@ import html2canvas from 'html2canvas';
 import { jsPDF } from 'jspdf';
 import { Download, Printer } from 'lucide-react';
 import { useSimStore } from '@/store/simStore';
-import { formatChance, useReportView } from '@/features/reportView';
+import { estimateNote, formatChance, useReportView } from '@/features/reportView';
 import { bandTone, CAD_BAND_LEGEND } from '@/ml/cadModel';
 import { clinicalFindings, recommendedActions, resolvedRatio } from '@/features/reportFindings';
 import type { Finding } from '@/features/reportFindings';
@@ -50,7 +50,8 @@ export function ReportOnlyFullReport() {
   const [busy, setBusy] = useState(false);
   const [pdfError, setPdfError] = useState(false);
   const patientId = (typeof window !== 'undefined' && window.sessionStorage?.getItem('arohan_patient_id')) || 'Not assigned';
-  const band = headline.kind === 'model' || headline.kind === 'imaging' || headline.kind === 'known-disease' ? headline.band : undefined;
+  const band = 'band' in headline ? headline.band : undefined;
+  const isTest = headline.kind === 'test-finding';
   const assumed = headline.kind === 'model' ? view.assumed : [];
   const today = new Date();
 
@@ -189,14 +190,15 @@ export function ReportOnlyFullReport() {
 
         <section data-pdf-block>
           <h2>{num()}. Cardiovascular risk result</h2>
-          <div className={`rofr-result rofr-band-${(band ?? 'none').toLowerCase()}`}>
+          <div className={`rofr-result rofr-band-${band ? bandTone(band) : isTest ? 'moderate' : 'none'}`}>
             <div className="rofr-result-value">
-              <strong>{headline.kind === 'model' ? formatChance(headline.probability) : band ? 'High' : '—'}</strong>
-              <span>{band ? `${band} risk` : 'No result'}</span>
+              <strong>{headline.kind === 'model' ? formatChance(headline.probability) : band ? 'High' : isTest ? '!' : '—'}</strong>
+              <span>{band ? `${band} risk` : isTest ? 'Heart test finding' : 'No result'}</span>
             </div>
             <div>
               <h3>{headline.kind === 'none' ? 'Result' : headline.title}</h3>
               <p>{headline.kind === 'none' ? '' : headline.detail}</p>
+              {isTest && headline.estimate !== null && <p className="rofr-muted">{estimateNote(headline.estimate)}</p>}
               {headline.kind === 'model' && <p><strong>{headline.nextStep}</strong></p>}
               {assumed.length > 0 && <p className="rofr-muted">Not in your report, so assumed: {assumed.join(', ')}.</p>}
             </div>
@@ -294,7 +296,9 @@ export function ReportOnlyFullReport() {
 
         <section data-pdf-block>
           <h2>{num()}. Heart stage</h2>
-          {limitedData ? (
+          {isTest && !f.stenosisSeverity && !f.cac ? (
+            <p><strong>Not shown.</strong> Your heart test shows signs of reduced blood flow, but not where an artery is narrowed, so the 3D heart cannot show it.</p>
+          ) : limitedData ? (
             <p><strong>Not enough data.</strong> Your report has no heart scan and too few values to show a heart stage.</p>
           ) : (
             <p>

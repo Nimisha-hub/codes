@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSimStore } from '../../store/simStore';
-import { formatChance, useReportView } from '../../features/reportView';
+import { estimateNote, formatChance, useReportView } from '../../features/reportView';
 import { LEAD_NAMES } from '../../ml/echonextResNet34';
 import type { LeadName } from '../../ml/echonextResNet34';
 import type { PhysiologicalSnapshot } from '../../fusion';
@@ -276,7 +276,8 @@ export function RiskEnginePreview() {
   // sensor readings, not the patient's, so it is not shown here.
   const { headline, cad, modelInputs } = useReportView();
   const isModel = headline.kind === 'model';
-  const band = headline.kind === 'none' || headline.kind === 'insufficient' ? undefined : headline.band;
+  const band = 'band' in headline ? headline.band : undefined;
+  const isTest = headline.kind === 'test-finding';
   const SOURCE_LABEL = { report: 'From your report', typical: 'Not in report: typical value', 'assumed-no': 'Not in report: counted as no' } as const;
 
   return (
@@ -290,13 +291,14 @@ export function RiskEnginePreview() {
       <section className="analysis-card risk-summary">
         <div>
           <span className="analysis-eyebrow">{isModel ? 'TRAINED CAD MODEL' : 'RESULT'}</span>
-          <strong className="risk-score-number">{isModel ? formatChance(headline.probability) : band ? '!' : '—'}</strong>
-          <span className={`risk-band-label risk-band-${band ? bandTone(band) : 'low'}`}>
-            {band ? `${band} risk` : headline.kind === 'none' ? 'No report yet' : 'No result'}
+          <strong className="risk-score-number">{isModel ? formatChance(headline.probability) : band || isTest ? '!' : '—'}</strong>
+          <span className={`risk-band-label risk-band-${band ? bandTone(band) : isTest ? 'moderate' : 'low'}`}>
+            {band ? `${band} risk` : isTest ? 'Heart test finding' : headline.kind === 'none' ? 'No report yet' : 'No result'}
           </span>
         </div>
         <p>
           {headline.kind === 'none' ? 'Upload a report to see a result.' : headline.detail}{' '}
+          {isTest && headline.estimate !== null && estimateNote(headline.estimate)}
           {isModel && <><strong>{headline.nextStep}</strong>{' '}</>}
           {isModel && (
             <>
@@ -682,9 +684,9 @@ export function InfoPreview() {
       points: [
         'Blood tests: cholesterol (total, LDL, HDL, VLDL), triglycerides, ApoB, ApoA1, Lp(a), fasting and post-meal glucose, HbA1c, hs-CRP.',
         'Vitals: blood pressure, heart rate, BMI; age and sex.',
-        'Heart tests: calcium score, coronary narrowing and plaque from CT or angiogram reports, FAI; an old heart attack, stent or bypass.',
+        'Heart tests: calcium score, coronary narrowing and plaque from CT or angiogram reports, FAI; an old heart attack, stent or bypass; signs of reduced blood flow in a stress test, ECG, perfusion scan or echo.',
         'History, when the report states it: high blood pressure, diabetes, smoking, family history of heart disease, chest pain.',
-        'Other findings (ejection fraction, wall motion, stress test results, ECG changes) are listed as found but not used.',
+        'Other findings (ejection fraction, normal stress test results, minor ECG changes) are listed as found but not used.',
         'A CT or MRI picture without a written report cannot be read. A very unclear photo: values that may be misread are left out, and you are asked for a clearer photo or the PDF.',
       ],
     },
@@ -695,7 +697,7 @@ export function InfoPreview() {
         `Logistic regression trained on ${CAD_MODEL_INFO.patients.toLocaleString('en-US')} patients who had a heart CT scan (CONFIRM registry; Al’Aref et al., Eur Heart J 2020; data DOI 10.17632/shntp48zv9.1, CC BY 4.0, patients with known heart disease left out). Cross-validated ROC-AUC ${CAD_MODEL_INFO.cvAuroc.toFixed(2)}.`,
         'It uses age, sex, a history of high blood pressure, diabetes (stated, or shown by blood sugar), family history, smoking and typical chest pain. Blood pressure, heart rate, triglycerides and glucose readings don’t otherwise change it.',
         'Bands, from the 2024 European Society of Cardiology guideline: 5% or less Very low, 6–15% Low, 16–50% Moderate, 51–85% High, over 85% Very high. Trained on patients sent for a heart scan, so it reads higher than for the general population.',
-        'If your report already shows 50%+ narrowing or known heart disease, that finding is shown instead of an estimate.',
+        'If your report already shows 50%+ narrowing, known heart disease or a heart test with signs of reduced blood flow, that finding is shown first, instead of an estimate.',
         'It gives no result without your age, or with more than 3 missing among sex, blood pressure, heart rate, triglycerides and fasting glucose. History your report does not mention counts as no.',
         'Not a validated clinical assessment; it should not guide treatment decisions.',
       ],

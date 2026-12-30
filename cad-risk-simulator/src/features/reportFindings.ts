@@ -4,6 +4,7 @@
 // a value the report doesn't give is left out, never filled in. Ranges are common adult guide
 // values (NCEP ATP III lipids, ADA glucose, 140/90 blood pressure, Asian Indian BMI).
 import { BAND_NEXT_STEP, type CadBand } from '@/ml/cadModel';
+import { ischaemiaTests } from '@/services/ischaemiaFindings';
 import type { ReportFields } from '@/store/simStore';
 import type { HistoryItem } from '@/features/reportView';
 import { resolveApoBApoA1Ratio } from '@/features/apoRatio';
@@ -82,6 +83,8 @@ export function clinicalFindings(f: ReportFields, ratio: number | undefined): Fi
     const n = NARROWING[f.stenosisSeverity];
     if (n) add('scan', 'Heart artery narrowing', n[0], '', 'None', n[1], n[2]);
   }
+  const test = ischaemiaTests(f);
+  if (test) add('scan', `Blood flow (${test})`, 'Signs of reduced flow', '', 'No signs', 'high', 'Abnormal');
   if (f.plaqueType && String(f.plaqueType) !== 'none') add('scan', 'Plaque type', String(f.plaqueType), '', 'No plaque', 'info', 'Present');
   if (f.plaqueLocation?.length) add('scan', 'Arteries named', f.plaqueLocation.join(', '), '', 'No plaque', 'info');
   if (f.fai !== undefined) add('scan', 'Fat attenuation index (FAI)', show(f.fai), 'HU', 'below −70.1', f.fai >= -70.1 ? 'high' : 'normal');
@@ -107,6 +110,7 @@ export function recommendedActions(
   const lipids = (f.ldl ?? 0) >= 100 || (f.totalCholesterol ?? 0) >= 200 || (f.triglycerides ?? 0) >= 150;
 
   if (kind === 'imaging' || kind === 'known-disease') doctor.push('Your report shows heart disease: follow up with your cardiologist about treatment and next tests.');
+  else if (kind === 'test-finding') doctor.push('Your heart test shows signs of reduced blood flow: see a doctor or cardiologist soon, and take the test report with you.');
   else if (band) doctor.push(`${band} estimated risk: ${BAND_NEXT_STEP[band].charAt(0).toLowerCase()}${BAND_NEXT_STEP[band].slice(1)}`);
   else doctor.push('There are not enough values for a result. Ask which heart checks you need.');
   if (f.chestPain === 'typical') doctor.push('Your report mentions chest pain on exertion: have it checked soon.');

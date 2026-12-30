@@ -261,23 +261,25 @@
   "kind": "Echocardiogram",
   "fields": {
    "age": 67,
-   "sex": "male"
+   "sex": "male",
+   "ischaemiaEcho": true
   },
   "heartStage": "Healthy",
   "modelResult": false,
-  "headline": "insufficient",
-  "note": "ischaemic RWMA; known gap: signs of reduced blood flow (ischaemia) are listed as 'not used'; nothing changes the heart or the score; no blood pressure, heart rate or lipids in the report, so too little for the model"
+  "headline": "test-finding",
+  "note": "regional wall motion problem leads the dashboard; too little in the report for an estimate"
  },
  "EC02_echo_rwma__photo.jpg": {
   "kind": "Echocardiogram",
   "fields": {
    "age": 67,
-   "sex": "male"
+   "sex": "male",
+   "ischaemiaEcho": true
   },
   "heartStage": "Healthy",
   "modelResult": false,
-  "headline": "insufficient",
-  "note": "ischaemic RWMA; known gap: signs of reduced blood flow (ischaemia) are listed as 'not used'; nothing changes the heart or the score; no blood pressure, heart rate or lipids in the report, so too little for the model"
+  "headline": "test-finding",
+  "note": "regional wall motion problem leads the dashboard; too little in the report for an estimate"
  },
  "EG01_ecg_normal.pdf": {
   "kind": "ECG",
@@ -308,24 +310,26 @@
   "fields": {
    "age": 58,
    "sex": "male",
-   "heartRate": 88
+   "heartRate": 88,
+   "ischaemiaEcg": true
   },
   "heartStage": "Healthy",
   "modelResult": true,
-  "headline": "model",
-  "note": "ischaemic changes; known gap: signs of reduced blood flow (ischaemia) are listed as 'not used'; nothing changes the heart or the score"
+  "headline": "test-finding",
+  "note": "ST depression / lateral ischaemia leads the dashboard; the estimate is only mentioned"
  },
  "EG02_ecg_ischaemia__photo.jpg": {
   "kind": "ECG",
   "fields": {
    "age": 58,
    "sex": "male",
-   "heartRate": 88
+   "heartRate": 88,
+   "ischaemiaEcg": true
   },
   "heartStage": "Healthy",
   "modelResult": true,
-  "headline": "model",
-  "note": "ischaemic changes; known gap: signs of reduced blood flow (ischaemia) are listed as 'not used'; nothing changes the heart or the score"
+  "headline": "test-finding",
+  "note": "ST depression / lateral ischaemia leads the dashboard; the estimate is only mentioned"
  },
  "EG03_ecg_old_mi.pdf": {
   "kind": "ECG",
@@ -397,24 +401,26 @@
   "fields": {
    "age": 63,
    "sex": "male",
-   "priorCVD": true
+   "priorCVD": true,
+   "ischaemiaPerfusion": true
   },
   "heartStage": "Moderate narrowing",
   "modelResult": false,
   "headline": "known-disease",
-  "note": "old heart attack: read as known heart disease, so the heart shows at least moderate narrowing; no blood pressure, heart rate or lipids in the report, so too little for the model"
+  "note": "old heart attack leads; the stress perfusion defect is added to its text"
  },
  "MR02_cmr_infarct__photo.jpg": {
   "kind": "Cardiac MRI",
   "fields": {
    "age": 63,
    "sex": "male",
-   "priorCVD": true
+   "priorCVD": true,
+   "ischaemiaPerfusion": true
   },
   "heartStage": "Moderate narrowing",
   "modelResult": false,
   "headline": "known-disease",
-  "note": "old heart attack: read as known heart disease, so the heart shows at least moderate narrowing; no blood pressure, heart rate or lipids in the report, so too little for the model"
+  "note": "old heart attack leads; the stress perfusion defect is added to its text"
  },
  "TM01_tmt_positive.pdf": {
   "kind": "Treadmill stress test",
@@ -423,12 +429,13 @@
    "sex": "male",
    "heartRate": 78,
    "systolic": 130,
-   "diastolic": 84
+   "diastolic": 84,
+   "ischaemiaStress": true
   },
   "heartStage": "Healthy",
   "modelResult": true,
-  "headline": "model",
-  "note": "peak HR/BP must not be used as resting; known gap: signs of reduced blood flow (ischaemia) are listed as 'not used'; nothing changes the heart or the score"
+  "headline": "test-finding",
+  "note": "peak HR/BP must not be used as resting; positive stress test leads the dashboard"
  },
  "TM01_tmt_positive__photo.jpg": {
   "kind": "Treadmill stress test",
@@ -437,12 +444,13 @@
    "sex": "male",
    "heartRate": 78,
    "systolic": 130,
-   "diastolic": 84
+   "diastolic": 84,
+   "ischaemiaStress": true
   },
   "heartStage": "Healthy",
   "modelResult": true,
-  "headline": "model",
-  "note": "peak HR/BP must not be used as resting; known gap: signs of reduced blood flow (ischaemia) are listed as 'not used'; nothing changes the heart or the score"
+  "headline": "test-finding",
+  "note": "peak HR/BP must not be used as resting; positive stress test leads the dashboard"
  },
  "TM02_tmt_negative.pdf": {
   "kind": "Treadmill stress test",

@@ -13,6 +13,7 @@
  * 5. Full traceability of extracted values to original units and source page numbers.
  */
 
+import { findIschaemia, ISCHAEMIA_LABEL } from './ischaemiaFindings.ts';
 import * as pdfjsLib from 'pdfjs-dist';
 import Tesseract from 'tesseract.js';
 import type { ReportFields, PlaqueType, StenosisSeverity, ExtractedParameterDetail } from '../store/simStore';
@@ -78,7 +79,7 @@ export const COMMON_UNSUPPORTED_TESTS: { name: string; pattern: RegExp }[] = [
   { name: 'Vitamin B12', pattern: /\b(?:Vitamin\s+B12|Cobalamin)\b/i },
   { name: 'Prostate-Specific Antigen (PSA)', pattern: /\bPSA\b|\bProstate[- ]Specific\s+Antigen\b/i },
   { name: 'Urine Albumin / Creatinine Ratio (UACR)', pattern: /\b(?:UACR|Microalbumin)\b/i },
-  // heart test findings that are read as text only, not used by the risk model
+  // heart test findings listed as not used, unless they show reduced blood flow (ischaemiaFindings)
   { name: 'Ejection Fraction (LVEF)', pattern: /\b(?:LV)?EF\b|\bEjection\s+Fraction\b/i },
   { name: 'Wall Motion', pattern: /\bwall\s+motion\b|\bRWMA\b|\b(?:hypo|a|dys)kinesi/i },
   { name: 'Scar / Late Gadolinium Enhancement', pattern: /\blate\s+gadolinium\b|\bLGE\b/i },
@@ -1211,6 +1212,22 @@ export function parseClinicalText(rawText: string, pageNumber?: number): Extract
     break;
   }
 
+  // 21b-2. Signs of reduced blood flow in a heart test: these lead the dashboard
+  const ischaemia = findIschaemia(text);
+  for (const { key, snippet } of ischaemia) {
+    fields[key] = true;
+    count++;
+    parameterDetails.push({
+      parameter: `Reduced blood flow (${ISCHAEMIA_LABEL[key]})`,
+      fieldKey: key,
+      value: 'yes',
+      unit: '',
+      sourcePage: pageNumber,
+      status: 'accepted',
+      rawSnippet: snippet,
+    });
+  }
+
   // 21c. Patient history the report states: high blood pressure, diabetes, smoking, family
   // history of heart disease, chest pain. These are risk-model inputs; without them the
   // model counts the item as "no" and says so. Lab reports print interpretation tables
@@ -1332,6 +1349,12 @@ export function parseClinicalText(rawText: string, pageNumber?: number): Extract
 
   // 23. Detect common unsupported clinical parameters and report as unmapped
   const unmappedDetected: string[] = lpaInNmol ? ['Lipoprotein(a) in nmol/L (app needs mg/dL)'] : [];
+  // findings that were used above are not also listed as "not used"
+  const used = new Set<string>();
+  if (fields.ischaemiaStress) ['Stress Test (TMT) Result', 'ECG ST / T / Q-wave Changes'].forEach((n) => used.add(n));
+  if (fields.ischaemiaEcg) used.add('ECG ST / T / Q-wave Changes');
+  if (fields.ischaemiaPerfusion) used.add('Stress Perfusion');
+  if (fields.ischaemiaEcho) used.add('Wall Motion');
   // Not proof that a test was done: the package or sponsor line ("AHC MALE - TMT - PAN INDIA") and,
   // for blood tests, the lab's explanations ("...and abnormal vitamin D and protein levels").
   const withoutPackage = text.split('\n').filter((l) => !/\bPAN\s+INDIA\b|\bSponsor\b/i.test(l));
@@ -1339,6 +1362,7 @@ export function parseClinicalText(rawText: string, pageNumber?: number): Extract
   const resultLines = withoutPackage.filter((l) => (l.match(/\b[a-z]{3,}\b/g) ?? []).length < 5).join('\n');
   const firstHeartTest = COMMON_UNSUPPORTED_TESTS.findIndex((t) => t.name.startsWith('Ejection Fraction'));
   for (const [i, testItem] of COMMON_UNSUPPORTED_TESTS.entries()) {
+    if (used.has(testItem.name)) continue;
     if (testItem.pattern.test(i < firstHeartTest ? resultLines : wholeText)) {
       unmappedDetected.push(testItem.name);
     }

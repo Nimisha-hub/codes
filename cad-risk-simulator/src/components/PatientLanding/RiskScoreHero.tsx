@@ -1,15 +1,16 @@
 import { Info } from 'lucide-react';
-import { bandTokens, formatChance, useReportView } from '@/features/reportView';
+import { bandTokens, estimateNote, formatChance, useReportView } from '@/features/reportView';
 
 export function RiskScoreHero() {
   // Report values only (features/reportView): a report finding that already answers the CAD
-  // question, else the trained model's estimate, else "not enough data in your report".
+  // question or shows reduced blood flow, else the trained model's estimate, else "not enough data in your report".
   const { headline, assumed } = useReportView();
   const isModel = headline.kind === 'model';
-  const band = headline.kind === 'none' || headline.kind === 'insufficient' ? undefined : headline.band;
+  const isTest = headline.kind === 'test-finding';
+  const band = 'band' in headline ? headline.band : undefined;
   const score = isModel ? Math.max(0, Math.min(100, Math.round(headline.probability * 100))) : 0;
-  const tokens = bandTokens(band);
-  const bandLabel = band ? `${band} risk` : 'No result';
+  const tokens = bandTokens(isTest ? 'Moderate' : band);
+  const bandLabel = band ? `${band} risk` : isTest ? 'See your doctor' : 'No result';
   const bandColor = tokens.color;
   const bandBg = tokens.bg;
   const bandBorder = tokens.border;
@@ -18,7 +19,7 @@ export function RiskScoreHero() {
   const radius = 54;
   const strokeWidth = 9;
   const circumference = 2 * Math.PI * radius; // ~339.29
-  const ringFraction = isModel ? score / 100 : band ? 1 : 0;
+  const ringFraction = isModel ? score / 100 : band || isTest ? 1 : 0;
   const offset = circumference - ringFraction * circumference;
 
   return (
@@ -60,10 +61,10 @@ export function RiskScoreHero() {
           {/* Centered Percentage and Label */}
           <div className="overview-risk-center-content">
             <span className="overview-risk-percentage" style={{ color: 'var(--t1)', ...(isModel && (headline.probability >= 0.995 || headline.probability < 0.005) ? { fontSize: '0.78em' } : {}) }}>
-              {isModel ? formatChance(headline.probability) : band ? '!' : '—'}
+              {isModel ? formatChance(headline.probability) : band || isTest ? '!' : '—'}
             </span>
             <span className="overview-risk-center-label">
-              {isModel ? 'CAD RISK' : band ? 'IN REPORT' : 'NO RESULT'}
+              {isModel ? 'CAD RISK' : band || isTest ? 'IN REPORT' : 'NO RESULT'}
             </span>
           </div>
         </div>
@@ -90,9 +91,13 @@ export function RiskScoreHero() {
         <h3 className="overview-risk-meaning-heading" id="risk-score-title">
           {headline.kind === 'none' ? 'Estimated risk' : headline.title}
         </h3>
-        <p className="overview-risk-meaning-p">
-          {headline.kind === 'none' ? 'Upload a report to see a result.' : headline.detail}
-        </p>
+        {!isTest && (
+          <p className="overview-risk-meaning-p">
+            {headline.kind === 'none' ? 'Upload a report to see a result.' : headline.detail}
+          </p>
+        )}
+        {isTest && <p className="overview-risk-next">{headline.detail}</p>}
+        {isTest && headline.estimate !== null && <p className="overview-risk-assumed">{estimateNote(headline.estimate)}</p>}
         {isModel && <p className="overview-risk-next">{headline.nextStep}</p>}
         {isModel && assumed.length > 0 && (
           <p className="overview-risk-assumed">
@@ -109,8 +114,8 @@ export function RiskScoreHero() {
             artery disease from age, sex, a history of high blood pressure, diabetes, smoking, family history and chest
             pain. Blood pressure, heart rate, triglycerides and glucose readings are shown on your dashboard but don&apos;t change the
             estimate, except that high blood sugar counts as diabetes. The model was trained on patients sent for a heart CT scan,
-            so it reads higher than for the general population. When your report already shows significant narrowing or known
-            heart disease, that finding is shown instead. Research prototype, not a diagnosis.
+            so it reads higher than for the general population. When your report already shows significant narrowing, known
+            heart disease or a heart test with reduced blood flow, that finding is shown instead. Research prototype, not a diagnosis.
           </p>
         </details>
       </div>

@@ -20,6 +20,9 @@ export function HeartOverviewModule({ onOpenFullView }: HeartOverviewModuleProps
   const anim = animAt(progression.current);
   // no scan finding and no model result: the stage comes from the few risk factors present
   const limitedData = headline.kind === 'insufficient' && progression.basis === 'risk-factors';
+  // a heart test showing reduced blood flow doesn't say where the artery is narrowed, so the
+  // model can't show it; an early stage from the other values must not read as an all-clear
+  const testFinding = headline.kind === 'test-finding' && !fields.stenosisSeverity && !fields.cac;
   const heartRate = fields.heartRate ?? DEFAULT_ANIMATION_HR;
   const sync = useRef({ cycles: 0, phase: 0, beat: 0, atrial: 0, stenosis: 0 });
   const level = {
@@ -71,7 +74,7 @@ export function HeartOverviewModule({ onOpenFullView }: HeartOverviewModuleProps
       <div className="overview-heart-readings">
         <div>
           <span>Stage{limitedData ? ' (from limited data)' : ''}</span>
-          <strong>{anim.stageName}</strong>
+          <strong>{testFinding ? 'Not shown: see your heart test' : anim.stageName}</strong>
         </div>
         <div>
           <span>Narrowing in report</span>

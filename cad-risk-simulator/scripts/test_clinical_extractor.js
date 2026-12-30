@@ -276,7 +276,7 @@ async function runTests() {
     ['No late gadolinium enhancement.', undefined],
   ];
   for (const [text, want] of prior) assertEqual(`Known heart disease for ${JSON.stringify(text)}`, P8(text).priorCVD, want);
-  const unmapped = parseClinicalText('LVEF 40%. Hypokinesia of the anterior wall. TMT positive: 2 mm ST depression.').unmappedFields;
+  const unmapped = parseClinicalText('LVEF 60%. No regional wall motion abnormality. TMT negative: no ST changes.').unmappedFields;
   const notValve = parseClinicalText('Patient Name : Mr. Gopal Krishnan\nCoronary Calcium Scoring (non-contrast CT): 285').unmappedFields;
   assertEqual('"Mr." is not a valve finding, calcium scoring is not serum calcium', notValve.includes('Heart Valve Findings') || notValve.includes('Serum Calcium'), false);
   assertEqual('valve finding listed', parseClinicalText('Moderate aortic stenosis. Mild MR.').unmappedFields.includes('Heart Valve Findings'), true);
@@ -374,6 +374,68 @@ async function runTests() {
   assertEqual('reading repeated after TMT is not averaged', B('BP 130/80 repeat after TMT 160/90'), '');
   assertEqual('three resting readings', B('BP Reading 1: 148/92\n2nd BP 142/88\n3rd BP 140/86'), '148/92 142/88 140/86');
   assertEqual('readings after resting, minutes apart', B('BP after 5 min rest 130/80\nBP 2nd reading 1 min later 134/82'), '130/80 134/82');
+
+  // ── TEST 12: signs of reduced blood flow (ischaemia) in a heart test ─────────────
+  // These replace the estimate on the dashboard, so a denied finding must never count and a
+  // stated one must not be missed.
+  console.log('\n--- Test 12: Reduced blood flow in heart tests ---');
+  const I = (t) => ['ischaemiaStress', 'ischaemiaEcg', 'ischaemiaPerfusion', 'ischaemiaEcho'].filter((k) => parseClinicalText(t).fields[k]).map((k) => k.slice(9)).join('+');
+  const flow = [
+    ['TMT is strongly positive.', 'Stress'],
+    ['Treadmill test: Positive', 'Stress'],
+    ['Impression: Positive stress test at 7 METS.', 'Stress'],
+    ['TMT positive for inducible\nmyocardial ischaemia.', 'Stress'],
+    ['TMT mildly positive for reversible ischemia.', 'Stress'],
+    ['TREADMILL TEST\nNo arrhythmia, 2 mm ST depression in V4-V6 at peak exercise.', 'Stress'],
+    ['TREADMILL TEST\nST segment depression of 1.5 mm in II, III, aVF. No chest pain.', 'Stress'],
+    ['12-LEAD ECG\nHorizontal ST depression 1.5 mm in V4-V6.', 'Ecg'],
+    ['ECG: ischaemic ST-T changes in lateral leads.', 'Ecg'],
+    ['ECG IMPRESSION: ? Inferior wall ischemia. Advised TMT.', 'Ecg'],
+    ['Final Impression: TMT +ve', 'Stress'],
+    ['ECG: ischaemia cannot be excluded', 'Ecg'],
+    ['2D ECHO\nNo LV clot, anterior wall hypokinetic', 'Echo'],
+    ['Treadmill stress test\nConclusion: Test is positive for effort induced angina', 'Stress'],
+    ['TMT\nST depression was not observed at any stage', ''],
+    ['ECHOCARDIOGRAPHY\nRWMA (-)', ''],
+    ['TMT Report. ST depression max 0 mm', ''],
+    ['TMT -ve for inducible ischemia', ''],
+    ['TREADMILL TEST\nThe test is inconclusive for inducible ischemia', ''],
+    ['TMT advised to look for inducible ischaemia', ''],
+    ['2D ECHO\nNo regional\nwall motion abnormality', ''],
+    ['V/Q scan: perfusion defect right lower lobe, reversible, LV normal', ''],
+    ['Stress MPI (SPECT): reversible perfusion defect in the LAD territory.', 'Perfusion'],
+    ['Myocardial perfusion scan: medium sized defect in the inferior wall, partially reversible.', 'Perfusion'],
+    ['2D ECHO: RWMA present in RCA territory. LVEF 45%.', 'Echo'],
+    ['ECHO: Hypokinesia of the anterior wall and apex.', 'Echo'],
+    ['ECHO: basal inferior segment is akinetic.', 'Echo'],
+    // denied, ruled out, or not this patient's result
+    ['TMT negative for inducible ischaemia.', ''],
+    ['TMT is negative. No significant ST depression.', ''],
+    ['TREADMILL TEST\nNo evidence of\nreversible ischaemia.', ''],
+    ['TREADMILL TEST\nNo chest pain, ST depression or arrhythmia.', ''],
+    ['TREADMILL TEST\nST depression: Nil\nArrhythmia: Nil', ''],
+    ['TMT Result: Positive / Negative', ''],
+    ['If TMT is positive, coronary angiography is advised.', ''],
+    ['Positive criteria: ST depression of 1 mm or more on stress test.', ''],
+    ['Indication: TMT positive.\nCT CORONARY ANGIOGRAPHY\nNormal coronary arteries.', ''],
+    ['TREADMILL TEST\nUpsloping ST depression at peak exercise, returning to normal.', ''],
+    ['ECG done to rule out ischaemia. Normal ECG.', ''],
+    ['ECG: normal. MRI brain: chronic small vessel ischaemic changes.', ''],
+    ['ECG: non-specific T wave changes.', ''],
+    ['No RWMA at rest. LVEF 60%.', ''],
+    ['RWMA: Nil', ''],
+    ['No regional wall motion abnormality or clot.', ''],
+    ['Regional wall motion abnormality: not seen', ''],
+    ['ECHO: Global hypokinesia of LV. LVEF 30%.', ''],
+    ['Biliary dyskinesia.', ''],
+    ['Myocardial perfusion scan: no reversible perfusion defect. Fixed defect in the apex.', ''],
+    ['Myocardial perfusion scan: non-reversible defect in the apex.', ''],
+    ['HBsAg: Positive. Widal test positive.', ''],
+    ['Known case of ischaemic heart disease. ECG normal.', ''],
+  ];
+  for (const [text, want] of flow) assertEqual(`Reduced blood flow in ${JSON.stringify(text)}`, I(text), want);
+  const usedNow = parseClinicalText('TREADMILL TEST. TMT positive: 2 mm ST depression in V5.').unmappedFields;
+  assertEqual('a used stress test is not also listed as not used', usedNow.includes('Stress Test (TMT) Result'), false);
 
   console.log(`\n===========================================`);
   console.log(`TOTAL PASSED: ${passed}`);

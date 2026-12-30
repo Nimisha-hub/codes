@@ -84,11 +84,11 @@ export function PatientReportPreview({ onOpenUpload, onOpenFullReport }: Patient
               <strong>
                 {headline.kind === 'model'
                   ? formatChance(headline.probability)
-                  : headline.kind === 'imaging' || headline.kind === 'known-disease'
+                  : headline.kind === 'imaging' || headline.kind === 'known-disease' || headline.kind === 'test-finding'
                     ? 'From report'
                     : 'Not enough data'}
               </strong>
-              <small>{headline.kind === 'model' || headline.kind === 'imaging' || headline.kind === 'known-disease' ? `${headline.band} risk` : 'See the Risk Engine page'}</small>
+              <small>{'band' in headline ? `${headline.band} risk` : headline.kind === 'test-finding' ? 'Heart test finding: see your doctor' : 'See the Risk Engine page'}</small>
             </article>
             <article className="patient-report-metric">
               <div><Heart aria-hidden="true" /><span>Blood pressure</span></div>

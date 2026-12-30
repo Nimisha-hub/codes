@@ -6,7 +6,8 @@
  * views read this instead of the store's params / labInputs / riskResult:
  *   - fields: what the applied report gave (several reports are merged into one)
  *   - headline: the result shown at the top: a finding from the report that already answers
- *     the CAD question (50%+ narrowing, known heart disease), else the trained model's
+ *     the CAD question (50%+ narrowing, known heart disease), else a heart test showing reduced
+ *     blood flow (positive stress test, ischaemic ECG, ...), else the trained model's
  *     estimate from report values, else "not enough data in your report"
  *   - history: each history item with whether the report states it
  *   - heartInputs: the 3D heart's inputs, report values only
@@ -17,6 +18,7 @@ import type { ExtractedParameterDetail, ReportFields, SimState } from '@/store/s
 import { BAND_NEXT_STEP, bandTone, cadBand, cadInputsFromStore, predictCad } from '@/ml/cadModel';
 import { CAD_MODEL_PARAMS } from '@/ml/cadModelParams';
 import type { CadBand, CadResult } from '@/ml/cadModel';
+import { ischaemiaTests } from '@/services/ischaemiaFindings';
 import { resolveApoBApoA1Ratio } from '@/features/apoRatio';
 import type { ProgressionInputs } from '@/components/HeartVisualization/lib/progression';
 
@@ -24,6 +26,8 @@ export type Headline =
   | { kind: 'none' }
   | { kind: 'imaging'; band: 'High'; title: string; detail: string }
   | { kind: 'known-disease'; band: 'High'; title: string; detail: string }
+  /** a heart test shows reduced blood flow; `estimate` is the model's, which ignores the test */
+  | { kind: 'test-finding'; title: string; detail: string; estimate: number | null }
   | { kind: 'model'; band: CadBand; probability: number; title: string; detail: string; nextStep: string }
   | { kind: 'insufficient'; title: string; detail: string };
 
@@ -133,6 +137,7 @@ export function buildReportView(s: ViewSlice): ReportView {
         return { key: f.key, label: f.label, value: fromLabs ? `${value} (from blood sugar)` : value, source };
       });
 
+  const ischaemia = ischaemiaTests(fields);
   let headline: Headline = { kind: 'none' };
   if (applied) {
     if (fields.stenosisSeverity && STENOSIS_TEXT[fields.stenosisSeverity]) {
@@ -147,7 +152,17 @@ export function buildReportView(s: ViewSlice): ReportView {
         kind: 'known-disease',
         band: 'High',
         title: 'Known heart disease in your report',
-        detail: 'Your report mentions an old heart attack or a past stent or bypass. The risk model is for people without known heart disease, so it is not used.',
+        detail: 'Your report mentions an old heart attack or a past stent or bypass. The risk model is for people without known heart disease, so it is not used.' +
+          (ischaemia ? ` Your ${ischaemia} also shows signs of reduced blood flow: discuss this with your cardiologist soon.` : ''),
+      };
+    } else if (ischaemia) {
+      headline = {
+        kind: 'test-finding',
+        title: 'Your heart test shows signs of reduced blood flow',
+        detail:
+          `Found in your ${ischaemia}. This matters more than an estimate from your other results. Please discuss it with your doctor soon.` +
+          (fields.stenosisSeverity ? ` Your scan showed ${fields.stenosisSeverity === 'none' ? 'no narrowing' : 'under 50% narrowing'} of the heart arteries; ask your doctor how the two results fit together.` : ''),
+        estimate: cad?.probability ?? null,
       };
     } else if (cad && cad.probability !== null) {
       headline = {
@@ -233,6 +248,11 @@ export function bandTokens(band: CadBand | undefined) {
   return t
     ? { color: `var(--risk-${t})`, bg: `var(--risk-${t}-bg)`, border: `var(--risk-${t}-border)` }
     : { color: 'var(--t3)', bg: 'var(--surface-2)', border: 'var(--line)' };
+}
+
+/** Shown under a heart-test finding: the estimate is kept, but never as the result. */
+export function estimateNote(estimate: number): string {
+  return `From your other values alone, the estimated chance of coronary artery disease is ${formatChance(estimate)}. That estimate does not count this heart test.`;
 }
 
 /** A model probability as shown to patients: never "0%" or "100%" */

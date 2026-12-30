@@ -221,6 +221,24 @@ console.log('\nPersonal identifiers removed on submit');
   check(st.patientProfile.hypertensionHistory === true && st.patientProfile.smoking === 'never' && st.patientProfile.chestPain === 'atypical',
     'profile takes the report\'s history', JSON.stringify({ h: st.patientProfile.hypertensionHistory, s: st.patientProfile.smoking, c: st.patientProfile.chestPain }));
 
+  {
+    // a heart test with reduced blood flow leads; the estimate is kept but is not the result
+    const viewOf = (extra: object) => buildReportView({ ...st, uploadedReport: { ...st.uploadedReport!, extractedFields: { ...st.uploadedReport!.extractedFields, stenosisSeverity: undefined, ...extra } } } as any).headline;
+    const tmt: any = viewOf({ ischaemiaStress: true, ischaemiaEcg: true });
+    check(tmt.kind === 'test-finding' && !('band' in tmt) && /stress test and ECG/.test(tmt.detail) && Math.abs(tmt.estimate - 0.11141) < 0.0001, 'positive stress test and ECG: finding leads, no risk band, estimate kept aside', JSON.stringify(tmt));
+    check(viewOf({}).kind === 'model', 'no such finding: the estimate leads', '');
+    check(viewOf({ ischaemiaStress: true, stenosisSeverity: '50-70%' }).kind === 'imaging', '50%+ narrowing on a scan comes first', '');
+    const clean: any = viewOf({ ischaemiaStress: true, stenosisSeverity: 'none' });
+    check(clean.kind === 'test-finding' && /no narrowing/.test(clean.detail), 'positive stress test with a clear scan: both are said', JSON.stringify(clean));
+    const old: any = viewOf({ ischaemiaPerfusion: true, priorCVD: true });
+    check(old.kind === 'known-disease' && /reduced blood flow/.test(old.detail), 'known heart disease comes first and names the test finding', JSON.stringify(old));
+    const two = mergeExtractedReports([
+      { fileName: 'a.txt', result: parseClinicalText('Age : 54 Y\nTMT positive for inducible ischaemia.') },
+      { fileName: 'b.txt', result: parseClinicalText('Age : 54 Y\nECG normal. Total Cholesterol 180 mg/dL') },
+    ]);
+    check(two.mergedFields.ischaemiaStress === true && !two.hasUnresolvedConflicts, 'kept when reports are combined, without a conflict', JSON.stringify(two.conflicts));
+  }
+
   st.deleteReportData();
   const after = useSimStore.getState();
   check(after.uploadedReport === null && after.riskTrend.length === 0 && after.hsCRP === 0 && !mem.has('arohan_patient_id') &&

@@ -231,6 +231,11 @@ export interface ReportFields {
   sex?: 'male' | 'female';
   /** the report shows known heart disease: an old heart attack, or a past stent / bypass */
   priorCVD?: boolean;
+  /** signs of reduced blood flow in a heart test (services/ischaemiaFindings); only ever true */
+  ischaemiaStress?: boolean;
+  ischaemiaEcg?: boolean;
+  ischaemiaPerfusion?: boolean;
+  ischaemiaEcho?: boolean;
   /** history the report states (undefined = the report doesn't say) */
   hypertension?: boolean;
   diabetes?: boolean;

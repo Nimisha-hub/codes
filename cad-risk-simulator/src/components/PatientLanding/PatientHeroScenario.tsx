@@ -9,9 +9,10 @@ export function usePatientScenarioStatus() {
   const uploadedReport = useSimStore((s) => s.uploadedReport);
   const { applied, reportCount, headline } = useReportView();
   const scenarioName = !applied ? 'No report yet' : reportCount > 1 ? `${reportCount} reports applied` : 'Report applied';
-  const band = headline.kind === 'model' || headline.kind === 'imaging' || headline.kind === 'known-disease' ? headline.band : undefined;
-  const riskLevel: RiskLevel | null = band ? bandTone(band) : null;
-  const riskLabel = band ? `${band} risk` : applied ? 'No result' : 'No report';
+  const band = 'band' in headline ? headline.band : undefined;
+  const isTest = headline.kind === 'test-finding';
+  const riskLevel: RiskLevel | null = band ? bandTone(band) : isTest ? 'moderate' : null;
+  const riskLabel = band ? `${band} risk` : isTest ? 'Heart test finding' : applied ? 'No result' : 'No report';
   return { scenarioName, riskLevel, riskLabel, uploadedReport };
 }
 
