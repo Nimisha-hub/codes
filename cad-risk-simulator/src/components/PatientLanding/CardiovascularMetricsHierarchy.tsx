@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Heart, Stethoscope, Scale, Tag, Star, ScanHeart } from 'lucide-react';
+import { useSimStore } from '@/store/simStore';
 import { useReportView } from '@/features/reportView';
 
 interface Reading {
@@ -25,6 +26,7 @@ const STENOSIS_LABEL: Record<string, string> = {
 export function CardiovascularMetricsHierarchy() {
   const { fields } = useReportView();
   const f = fields;
+  const averaged = useSimStore((s) => (s.uploadedReport?.status === 'applied' ? s.uploadedReport.bpReadings : undefined));
 
   const readings: Reading[] = [
     {
@@ -92,6 +94,11 @@ export function CardiovascularMetricsHierarchy() {
                 <span className="overview-vital-value font-tabular">{v.value}</span>
                 {v.unit && <span className="overview-vital-unit">{v.unit}</span>}
               </div>
+              {v.id === 'bp' && averaged && (
+                <p className="overview-vital-note" title={averaged.map((r) => `${r.systolic}/${r.diastolic}`).join(', ')}>
+                  Average of {averaged.length} readings
+                </p>
+              )}
             </div>
           ))}
         </div>

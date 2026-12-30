@@ -28,9 +28,15 @@ declare const HeartScene: import('react').ComponentType<{
       amp: number;
     };
   };
-  stop: 'full' | 'cardio' | 'heart' | 'narrowing';
+  stop: 'full' | 'cardio' | 'heart' | 'narrowing' | 'head' | 'chest' | 'abdomen' | 'legs' | 'legInside' | 'wall';
   heartRate: number;
   miConfirmed: boolean;
   sync: HeartSceneSync;
+  /** click-to-zoom, panning and zoom buttons */
+  explore?: boolean;
+  focus?: { point: import('three').Vector3; dist?: number } | null;
+  onPick?: (part: { point: import('three').Vector3; name: string; artery: string; leg?: boolean }) => void;
+  /** level of the example leg plaque */
+  leg?: object;
 }>;
 export default HeartScene;

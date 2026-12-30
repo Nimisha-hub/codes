@@ -1,0 +1,46 @@
+/* Cutaway artery shown in "Coronary view". It fades in over the heart scene. */
+.artery-view {
+  position: absolute; inset: 0; z-index: 2; opacity: 0; transition: opacity 0.9s ease;
+  background: radial-gradient(ellipse at 50% 42%, #ffffff 0%, #eef3fa 48%, #d5e0ee 100%);
+}
+.artery-view.on { opacity: 1; }
+.artery-view:not(.on) { pointer-events: none; }
+.artery-view canvas { display: block; }
+.artery-tags { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.artery-tags[hidden] { display: none; }
+.artery-tag {
+  position: absolute; opacity: 0; white-space: nowrap; pointer-events: none; transition: opacity 0.5s;
+  background: rgba(255, 255, 255, 0.94); color: #1e2f4d; border: 1px solid #c9d5e6; border-radius: 6px;
+  padding: 3px 8px; font: 600 11px/1.35 system-ui, sans-serif; box-shadow: 0 2px 8px rgba(30, 50, 90, 0.14);
+  transform: translate(-50%, calc(-100% - 22px));
+}
+.artery-tag::before { content: ''; position: absolute; left: 50%; bottom: -20px; width: 1px; height: 20px; background: #51678c; }
+.artery-tag::after {
+  content: ''; position: absolute; left: calc(50% - 3px); bottom: -24px; width: 7px; height: 7px; border-radius: 50%;
+  background: #51678c; border: 1px solid #fff; box-sizing: border-box;
+}
+.artery-tag.below { transform: translate(-50%, 22px); }
+.artery-tag.below::before { bottom: auto; top: -20px; }
+.artery-tag.below::after { bottom: auto; top: -24px; }
+.artery-tag.alert { background: #8f1d2c; color: #fff; border-color: #8f1d2c; }
+.artery-labels-btn {
+  position: absolute; right: 14px; top: 14px; z-index: 5; cursor: pointer; border-radius: 999px; padding: 6px 12px;
+  background: rgba(255, 255, 255, 0.94); color: #1e2f4d; border: 1px solid #c9d5e6; font: 600 12px/1.2 system-ui, sans-serif;
+}
+.artery-labels-btn:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
+@media (max-width: 560px) { .artery-tag { font-size: 9.5px; padding: 2px 6px; } }
+
+/* caption while "Play full story" runs */
+.heart-visualization .hv-story {
+  margin: 0; padding: 11px 16px; min-height: 66px; text-align: center;
+  background: rgba(255, 255, 255, 0.95); color: #1e2f4d; border-bottom: 1px solid #c9d5e6; font-size: 0.92rem; line-height: 1.45;
+}
+.heart-visualization .hv-story b { display: block; font-size: 0.72rem; color: #8f1d2c; }
+
+/* the heart's own plaque tag must not show through the artery */
+.heart-visualization .scene.in-artery .plaque-tag { display: none; }
+
+/* keep the page's own view buttons above the artery */
+.heart-visualization .scene { z-index: 0; }
+/* on the Patient Overview the top right corner already has "Drag to rotate" */
+.overview-heart-stage .artery-labels-btn { right: auto; left: 14px; }

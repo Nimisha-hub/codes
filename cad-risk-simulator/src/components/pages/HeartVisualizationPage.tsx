@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useSimStore } from '../../store/simStore';
 import { useReportView } from '../../features/reportView';
 import HeartScene from '../HeartVisualization/HeartScene';
+import { LEG_PLAQUE, REGIONS, isBodyView, type BodyPart, type Region } from '../HeartVisualization/explore/regions';
 import EcgStrip from '../HeartVisualization/EcgStrip';
 import { CadModelCard } from '../HeartVisualization/CadModelCard';
 import {
@@ -19,11 +20,27 @@ import {
 import '../HeartVisualization/styles/heart-visualization.css';
 import '../HeartVisualization/styles/heart-visualization.enhanced.v2.css';
 import '../HeartVisualization/styles/heart-visualization.standalone.css';
+import '../HeartVisualization/artery/ArteryView.css';
 
-type HeartStop = 'full' | 'cardio' | 'heart' | 'narrowing';
+type HeartStop = 'full' | 'cardio' | 'heart' | 'narrowing' | 'head' | 'chest' | 'abdomen' | 'legs' | 'legInside' | 'wall';
+type PickedPart = BodyPart & { dist?: number; point: import('three').Vector3 };
 type Mode = 'patient' | 'manual';
 
 const MAX_YEARS = 25;
+
+// "Play full story": healthy artery -> plaque -> tear and clot -> damaged heart muscle.
+// secs = length of the step, to = progress at its end, view = camera view, text = caption
+const STORY: { secs: number; to: number; view: HeartStop; text: string }[] = [
+  { secs: 4, to: 0, view: 'full', text: 'The heart pumps blood to the whole body through the arteries.' },
+  { secs: 5, to: 0, view: 'chest', text: 'It sits in the chest, joined to the largest blood vessels.' },
+  { secs: 5, to: 0, view: 'heart', text: 'The coronary arteries on its surface feed the heart muscle itself.' },
+  { secs: 7, to: 0, view: 'narrowing', text: 'Inside a healthy artery, red blood cells flow freely.' },
+  { secs: 7, to: 0.3, view: 'narrowing', text: 'Cholesterol particles (yellow) enter the artery wall and plaque starts to form.' },
+  { secs: 14, to: 0.35, view: 'wall', text: 'In the wall, immune cells take in the cholesterol and turn into foam cells. These build the plaque.' },
+  { secs: 11, to: 0.95, view: 'narrowing', text: 'The plaque grows inward. The channel narrows and less blood gets past.' },
+  { secs: 11, to: 1.12, view: 'narrowing', text: 'The plaque tears. A clot forms on the tear and blocks the artery.' },
+  { secs: 9, to: 1.28, view: 'heart', text: 'The muscle fed by this artery gets no oxygen and is damaged: a heart attack.' },
+];
 
 const BASIS_TEXT: Record<Basis, string> = {
   'ct-angiogram': 'CT angiogram stenosis grade from the report',
@@ -97,16 +114,30 @@ function ArteryPic({ stage }: { stage: number }) {
   );
 }
 
+// Example severity for the leg (reports rarely include a leg artery scan)
+const LEG_LEVELS: { name: string; progress: number; text: string }[] = [
+  { name: 'Healthy', progress: 0, text: 'Both legs get normal blood flow.' },
+  { name: 'Mild', progress: 0.25, text: 'Early plaque in the thigh. There are often no symptoms.' },
+  { name: 'Moderate', progress: 0.62, text: 'Less blood reaches the lower leg. This can cause calf pain on walking that eases with rest.' },
+  { name: 'Severe', progress: 0.95, text: 'Very little blood gets past. This can cause foot pain at rest and wounds that heal slowly.' },
+  { name: 'Blocked', progress: 1.12, text: 'No blood passes the plaque. A sudden cold, pale, painful leg is an emergency.' },
+];
+
 export function HeartVisualizationPage() {
   const uploadedReport = useSimStore((s) => s.uploadedReport);
   const reportUnmeasured = useSimStore((s) => s.reportUnmeasured);
 
   const [stop, setStop] = useState<HeartStop>('heart');
+  const [part, setPart] = useState<PickedPart | null>(null); // body part the user clicked
+  const [legIndex, setLegIndex] = useState(2);
   const [mode, setMode] = useState<Mode>('patient');
   const [years, setYears] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [whatIf, setWhatIf] = useState<WhatIf>({});
   const [manualProgress, setManualProgress] = useState(0);
+
+  const [storyAt, setStoryAt] = useState<number | null>(null); // seconds into the story, null = not playing
+  const storyPlaying = storyAt !== null;
 
   const sync = useRef({ cycles: 0, phase: 0, beat: 0, atrial: 0, stenosis: 0 });
 
@@ -125,8 +156,35 @@ export function HeartVisualizationPage() {
     [inputs, cadProbability, whatIf],
   );
 
+  // the full story: one clock drives the stage, the camera view and the caption
+  useEffect(() => {
+    if (!storyPlaying) return;
+    const started = performance.now();
+    const id = window.setInterval(() => setStoryAt((now) => (now === null ? null : (performance.now() - started) / 1000)), 100);
+    return () => window.clearInterval(id);
+  }, [storyPlaying]);
+
+  let storyStep = -1;
+  let storyProgress = 0;
+  if (storyAt !== null) {
+    let t = storyAt;
+    let from = 0;
+    for (let i = 0; i < STORY.length; i++) {
+      if (t < STORY[i].secs) {
+        storyStep = i;
+        storyProgress = from + (STORY[i].to - from) * (t / STORY[i].secs);
+        break;
+      }
+      t -= STORY[i].secs;
+      from = STORY[i].to;
+    }
+  }
+  const storyDone = storyPlaying && storyStep < 0;
+
   const progress =
-    mode === 'manual'
+    storyStep >= 0
+      ? storyProgress
+      : mode === 'manual'
       ? manualProgress
       : Math.min(MAX_PROGRESS, progression.current + progression.ratePerYear * years);
   const anim = animAt(progress);
@@ -144,6 +202,27 @@ export function HeartVisualizationPage() {
     return () => window.clearInterval(id);
   }, [playing]);
 
+  const startStory = () => {
+    setPlaying(false);
+    setMode('manual');
+    setManualProgress(0);
+    setStoryAt(0);
+  };
+  // always return to the patient's own values, so the story is never mistaken for the patient
+  const stopStory = () => {
+    setStoryAt(null);
+    setMode('patient');
+    setYears(0);
+  };
+  useEffect(() => {
+    if (storyStep < 0) return;
+    setPart(null);
+    setStop(STORY[storyStep].view);
+  }, [storyStep]);
+  useEffect(() => {
+    if (storyDone) stopStory();
+  }, [storyDone]);
+
   const levelConfig = {
     stenosis: anim.stenosis,
     plaque: anim.plaque,
@@ -154,6 +233,20 @@ export function HeartVisualizationPage() {
     hrFactor: anim.hrFactor,
     ecg: anim.ecg,
   };
+
+  // The leg is an example, with its own severity. It keeps the heart's pace.
+  const legLevel = useMemo(() => ({ ...animAt(LEG_LEVELS[legIndex].progress), hrFactor: 1, arrest: 0, infarct: 0 }), [legIndex]);
+  const legView = stop === 'legs' || stop === 'legInside';
+  const focus = useMemo(() => (part ? { point: part.point, dist: part.dist ?? 0.5 } : null), [part]);
+  const goTo = (view: HeartStop) => {
+    if (storyPlaying) stopStory();
+    setPart(null);
+    setStop(view);
+  };
+  const pickPart = useCallback((picked: PickedPart) => {
+    setPart(picked);
+    setStop(picked.leg ? 'legs' : 'cardio');
+  }, []);
 
   const animatedHr = Math.round(heartRate * anim.hrFactor);
   const blockedIn = yearsUntil(progression, STAGE_STARTS[4]);
@@ -228,25 +321,89 @@ export function HeartVisualizationPage() {
         <div className="hv-hero">
           <div className="card hv-heroCard">
             <div className="stage hv-3d">
-              <HeartScene levelConfig={levelConfig} stop={stop} heartRate={heartRate} miConfirmed={false} sync={sync} />
+              <HeartScene levelConfig={levelConfig} stop={stop} heartRate={heartRate} miConfirmed={false} sync={sync} explore={!storyPlaying} focus={focus} onPick={pickPart} leg={legLevel} />
 
               <div className="hv-ov tl">
-                <span className="hv-badge" style={cssVar(stageColor)}>
-                  <i /> Stage {anim.stage}: {anim.stageName}
-                </span>
-                <span className="hv-hintchip">Drag to rotate. Scroll to zoom.</span>
+                {stop !== 'wall' && <span className="hv-badge" style={cssVar(legView ? STAGE_COLOR[legLevel.stage] : stageColor)}>
+                  <i /> {legView ? `Leg artery example: ${LEG_LEVELS[legIndex].name}` : `Stage ${anim.stage}: ${anim.stageName}`}
+                </span>}
+                {(isBodyView(stop) || stop === 'heart') && !storyPlaying && (
+                  <span className="hv-hintchip">{isBodyView(stop) ? 'Click a body part to zoom in. Drag to rotate.' : 'Drag to rotate. Scroll to zoom.'}</span>
+                )}
               </div>
 
               <div className="hv-ov bc">
                 <div className="hv-views" role="group" aria-label="Camera view">
                   {views.map(([value, label]) => (
-                    <button key={value} type="button" className="hv-pill" onClick={() => setStop(value)} aria-pressed={stop === value}>
+                    <button key={value} type="button" className="hv-pill" onClick={() => goTo(value)} aria-pressed={stop === value}>
                       {label}
                     </button>
                   ))}
+                  <button type="button" className="hv-pill" onClick={storyPlaying ? stopStory : startStory}>
+                    {storyPlaying ? 'Stop story' : 'Play full story'}
+                  </button>
                 </div>
               </div>
             </div>
+
+            {storyStep >= 0 && (
+              <p className="hv-story" aria-live="polite">
+                <b>Example, not this patient</b> {STORY[storyStep].text}
+              </p>
+            )}
+
+            {!storyPlaying && (
+              <div className="hv-explore">
+                <div className="hv-explore-row" role="group" aria-label="Zoom to a body region">
+                  <b>Zoom to</b>
+                  {(Object.keys(REGIONS) as Region[]).map((key) => (
+                    <button key={key} type="button" className="hv-chip" aria-pressed={stop === key && !part} onClick={() => goTo(key)}>
+                      {REGIONS[key].label}
+                    </button>
+                  ))}
+                  <button type="button" className="hv-chip" aria-pressed={stop === 'wall'} onClick={() => goTo('wall')}>
+                    How plaque forms
+                  </button>
+                </div>
+                {part ? (
+                  <p>
+                    <strong>{part.name}:</strong> {part.artery}.
+                  </p>
+                ) : stop in REGIONS ? (
+                  <p>{REGIONS[stop as Region].text}</p>
+                ) : null}
+                {stop === 'wall' && (
+                  <p>
+                    <strong>Why this matters:</strong> high cholesterol gives these cells more fat to take in, so the plaque grows and narrows the artery.
+                  </p>
+                )}
+                {legView && (
+                  <>
+                    <p>
+                      <strong>Why look at the legs?</strong> The same plaque can block leg arteries. People with leg plaque also have a higher risk of heart attack and stroke.
+                    </p>
+                    <div className="hv-explore-row" role="group" aria-label="Example severity in the leg artery">
+                      <b>Leg plaque</b>
+                      {LEG_LEVELS.map((level, i) => (
+                        <button key={level.name} type="button" className="hv-chip" aria-pressed={legIndex === i} onClick={() => setLegIndex(i)}>
+                          {level.name}
+                        </button>
+                      ))}
+                      {stop === 'legs' && (
+                        <button type="button" className="hv-chip go" onClick={() => pickPart({ ...LEG_PLAQUE, point: LEG_PLAQUE.point.clone() })}>
+                          Zoom to the plaque
+                        </button>
+                      )}
+                      <button type="button" className="hv-chip go" onClick={() => goTo(stop === 'legInside' ? 'legs' : 'legInside')}>
+                        {stop === 'legInside' ? 'Back to the legs' : 'Look inside this artery'}
+                      </button>
+                    </div>
+                    <p>{LEG_LEVELS[legIndex].text}</p>
+                    <p className="muted">Example only. This is not read from the patient&apos;s report.</p>
+                  </>
+                )}
+              </div>
+            )}
 
             <div className="hv-panel">
           <div className="hv-sec">
@@ -262,7 +419,7 @@ export function HeartVisualizationPage() {
             <h3>Disease progression</h3>
 
             <div className="hv-modes">
-              <button type="button" className="hv-pill solo" aria-pressed={mode === 'patient'} onClick={() => setMode('patient')}>
+              <button type="button" className="hv-pill solo" aria-pressed={mode === 'patient'} onClick={() => { setStoryAt(null); setMode('patient'); }}>
                 Follow patient values
               </button>
               <button
@@ -270,6 +427,7 @@ export function HeartVisualizationPage() {
                 className="hv-pill solo"
                 aria-pressed={mode === 'manual'}
                 onClick={() => {
+                  setStoryAt(null);
                   setMode('manual');
                   setPlaying(false);
                 }}
@@ -296,7 +454,10 @@ export function HeartVisualizationPage() {
                     className={cls}
                     style={cssVar(STAGE_COLOR[index])}
                     aria-pressed={active}
-                    onClick={() => setManualProgress(MANUAL_PROGRESS[index])}
+                    onClick={() => {
+                      setStoryAt(null);
+                      setManualProgress(MANUAL_PROGRESS[index]);
+                    }}
                   >
                     {inner}
                   </button>
@@ -387,7 +548,10 @@ export function HeartVisualizationPage() {
                   max={MAX_PROGRESS}
                   step={0.01}
                   value={manualProgress}
-                  onChange={(e) => setManualProgress(Number(e.target.value))}
+                  onChange={(e) => {
+                    setStoryAt(null);
+                    setManualProgress(Number(e.target.value));
+                  }}
                   style={{ width: '100%' }}
                 />
               </label>

@@ -1,10 +1,14 @@
 
-import { useEffect, useMemo, useRef } from 'react'
+import { use, useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { useGLTF, Html } from '@react-three/drei'
 import * as THREE from 'three'
-import BloodFlow from './BloodFlow'
 import { crossSection } from './lib/risk'
+import { addTissue } from './lib/tissue'
+import { addGlassSkin, addLiquid, STREAM, addStream, loadStream, setDistances } from './lib/bloodStream'
+import BloodFlow from './BloodFlow'
+import LegPlaque from './explore/LegPlaque'
+import { LEG_SITE_Y, REGIONS } from './explore/regions'
 import { createNarrowingMarker, updateNarrowingMarker } from './narrowingMarker'
 
 const BASE = '/models/arohan/'
@@ -19,17 +23,17 @@ export const STOPS = ['full', 'cardio', 'heart', 'narrowing']
 const CHAMBERS = ['heart_LA', 'heart_LV', 'heart_RA', 'heart_RV']
 
 const GREAT = {
-  aorta: '#e5484d',
-  pulmonary_trunk: '#6c8cf5',
-  vena_cava: '#6c8cf5',
-  pulmonary_veins: '#e5484d',
+  aorta: '#b5262d',
+  pulmonary_trunk: '#3d5fc0',
+  vena_cava: '#34529f',
+  pulmonary_veins: '#b5262d',
 }
 
 const VESSEL_COLORS = {
-  body_arteries: '#e5484d',
-  body_veins: '#4c7ef3',
-  lung_arteries: '#4c7ef3',
-  lung_veins: '#e5484d',
+  body_arteries: '#e8935a',
+  body_veins: '#a99be0',
+  lung_arteries: '#a99be0',
+  lung_veins: '#e8935a',
 }
 
 const ORGAN_COLORS = [
@@ -51,7 +55,7 @@ const ORGAN_COLORS = [
 const STYLE = {
   full: {
     skin: 0.22,
-    vessels: 0.5,
+    vessels: 0.95,
     organs: 0.85,
     lungs: 0.3,
     coronary: 1,
@@ -60,7 +64,7 @@ const STYLE = {
   },
   cardio: {
     skin: 0.05,
-    vessels: 0.9,
+    vessels: 1,
     organs: 0.07,
     lungs: 0.05,
     coronary: 1,
@@ -72,7 +76,7 @@ const STYLE = {
     vessels: 0,
     organs: 0,
     lungs: 0,
-    coronary: 1,
+    coronary: 0.62,
     flow: true,
     glow: 0.1,
   },
@@ -87,6 +91,14 @@ const STYLE = {
     glow: 0.1,
   },
 }
+
+// Zoomed body regions (explore/regions.js)
+STYLE.head = { ...STYLE.cardio, skin: 0.12, organs: 0.12 }
+STYLE.chest = { ...STYLE.cardio, lungs: 0.12 }
+STYLE.abdomen = { ...STYLE.cardio, organs: 0.22 }
+STYLE.legs = { ...STYLE.cardio, skin: 0.2, vessels: 1, veins: 0.42 }
+STYLE.legInside = STYLE.legs
+STYLE.wall = STYLE.narrowing
 
 // Heart parts. arohan_vessels.glb and arohan_organs.glb were exported with a copy
 // of the heart in them; those copies are hidden so only the animated heart in
@@ -181,7 +193,7 @@ function prep(root) {
   })
 }
 
-const ISCHEMIC = new THREE.Color('#d6336c')
+const ISCHEMIC = new THREE.Color('#8e2f6e') // purple, as in the heart-attack reference videos
 const INFARCT = new THREE.Color('#3a2a30')
 const CYAN_CHAMBER = new THREE.Color('#5d6aa8')
 const CYAN_ARTERY = new THREE.Color('#3f57c9')
@@ -260,10 +272,12 @@ export default function HeartModel({
   miConfirmed = false,
   sync,
   onReady,
+  leg,
 }) {
   const body = useGLTF(BODY_URL, DRACO).scene
   const vessels = useGLTF(VESSELS_URL, DRACO).scene
   const organs = useGLTF(ORGANS_URL, DRACO).scene
+  const streamFile = use(loadStream())
 
   const beatRef = useRef({ beat: 0, atrial: 0 })
   const stenRef = useRef({ value: 0, occlusion: 0, arrest: 0 })
@@ -296,7 +310,8 @@ export default function HeartModel({
     // BODY
     const skin = get('skin')
 
-    setColor(skin, '#f1d3c8')
+    setColor(skin, '#f1c4b5')
+    forEachMaterial(skin, addGlassSkin)
 
     forEachMaterial(skin, (material) => {
       material.roughness = 0.75
@@ -309,7 +324,9 @@ export default function HeartModel({
     // HEART CHAMBERS
     const chambers = CHAMBERS.flatMap(get)
 
-    setEmissive(chambers, '#ff5a7a', 0.2)
+    setColor(chambers, '#a83a34')
+    setEmissive(chambers, '#7a1015', 0.2)
+    forEachMaterial(chambers, (material) => addTissue(material, { scale: 95, fibre: 1, fat: 0.42, roughness: 0.36 }))
 
     // CORONARY ARTERIES
     const coronaryMeshes = ['LMCA', 'LAD', 'LCx', 'RCA'].flatMap(get)
@@ -330,6 +347,8 @@ export default function HeartModel({
       setColor(get(name), color)
     })
     const great = Object.keys(GREAT).flatMap(get)
+
+    forEachMaterial(great, (material) => addTissue(material, { scale: 110, bump: 0.45, fibre: 0.5, fat: 0.12, roughness: 0.38 }))
 
     // PLAQUE
     const plaque = get('plaque')
@@ -393,6 +412,36 @@ export default function HeartModel({
       })
     })
 
+    // BLOOD STREAM in every vessel
+    const stream = STREAM
+    const streamIn = (meshes, name, options) =>
+      meshes.forEach((mesh) => {
+        setDistances(mesh, name, streamFile)
+        forEachMaterial([mesh], (material) => addStream(material, stream, options))
+      })
+    const isNamed = (mesh, name) => mesh.name === name || mesh.name.startsWith(name + '.') || mesh.name.startsWith(name + '_')
+    // The vessels of the body are filled with liquid blood
+    Object.keys(VESSEL_COLORS).forEach((name) =>
+      vesselMeshes.filter((mesh) => isNamed(mesh, name)).forEach((mesh) => {
+        setDistances(mesh, name, streamFile)
+        forEachMaterial([mesh], (material) =>
+          addLiquid(material, stream, {
+            vein: name === 'body_veins' || name === 'lung_arteries', // purple: low in oxygen
+            back: name === 'body_veins' || name === 'lung_veins', // flows back to the heart
+            leg: name === 'body_arteries',
+          }),
+        )
+      }),
+    )
+    const veins = vesselMeshes.filter((mesh) => isNamed(mesh, 'body_veins'))
+    const arteries = vesselMeshes.filter((mesh) => !veins.includes(mesh))
+    streamIn(get('aorta'), 'aorta', { strength: 0.7 })
+    streamIn(get('pulmonary_veins'), 'pulmonary_veins', { vein: true, strength: 0.6 })
+    streamIn(get('pulmonary_trunk'), 'pulmonary_trunk', { strength: 0.6 })
+    streamIn(get('vena_cava'), 'vena_cava', { vein: true, strength: 0.6 })
+
+    vesselMeshes.forEach((mesh) => forEachMaterial([mesh], (material) => { material.roughness = 0.16 }))
+
     // ORGANS
     const organMeshes = []
     const lungMeshes = []
@@ -407,9 +456,7 @@ export default function HeartModel({
         setColor([mesh], match[1])
       }
 
-      forEachMaterial([mesh], (material) => {
-        material.roughness = 0.8
-      })
+      forEachMaterial([mesh], (material) => addTissue(material, { scale: 60, bump: 0.5, fibre: 0.4, roughness: 0.55 }))
 
       mesh.renderOrder = key.includes('lung') ? 2 : 1
 
@@ -539,8 +586,19 @@ export default function HeartModel({
       Object.entries(computed).map(([name, a]) => [name, fromFile(name) ?? a]),
     )
 
+    Object.entries(REGIONS).forEach(([name, r]) => {
+      anchors[name] = { pos: r.target.clone().add(new THREE.Vector3(0, 0.03, r.dist)), target: r.target.clone() }
+    })
+    anchors.wall = anchors.narrowing
+    const site = new THREE.Vector3(0.055, LEG_SITE_Y, 0.012)
+    anchors.legInside = { pos: site.clone().add(new THREE.Vector3(0.02, 0.02, 0.22)), target: site }
+    anchors.skin = skin
+
     return {
       skin,
+      stream,
+      veins,
+      arteries,
       chambers,
       great,
       coronaryMeshes,
@@ -657,7 +715,7 @@ export default function HeartModel({
       tagRef.current.textContent =
         occlusion > 0.5
           ? 'Illustrative · artery blocked'
-          : `Illustrative plaque progression · ${narrowed}% modelled narrowing`
+          : `Illustrative · ${narrowed}% narrowed`
 
       tagRef.current.style.opacity =
         stenosis > 0.03 ? '1' : '0'
@@ -684,7 +742,8 @@ export default function HeartModel({
 
     // VIEW VISIBILITY
     fade(rig.skin, cfg.skin, dt)
-    fade(rig.vesselMeshes, cfg.vessels, dt)
+    fade(rig.arteries, cfg.vessels, dt)
+    fade(rig.veins, cfg.veins ?? cfg.vessels, dt)
     fade(rig.organMeshes, cfg.organs, dt)
     fade(rig.lungMeshes, cfg.lungs, dt)
     fade(rig.coronaryMeshes, cfg.coronary, dt)
@@ -699,6 +758,19 @@ export default function HeartModel({
       levelConfig?.plaque && stenosis > 0.02 ? 1 : 0,
       dt,
     )
+
+    // BLOOD STREAM: moves with each beat; slower below a narrowed leg artery
+    const U = rig.stream
+    const inLegs = stop === 'legs' || stop === 'legInside'
+    const legNarrow = inLegs ? 1 - crossSection(leg?.stenosis ?? 0).rChannel : 0
+    U.uPinch.value = THREE.MathUtils.damp(U.uPinch.value, legNarrow, 2.5, dt)
+    U.uShut.value = THREE.MathUtils.damp(U.uShut.value, inLegs ? (leg?.occlusion ?? 0) : 0, 2.5, dt)
+    U.uStop.value = arrest
+    U.uCycles.value = sharedSync?.cycles ?? 0
+    const step = dt * 0.17 * (rate / 72) * (0.5 + 1.1 * beat)
+    U.uTravel.value = (U.uTravel.value + step) % 200 // kept small so the pattern stays sharp
+    U.uTravelLeg.value += step * Math.max(0, 1 - 0.8 * U.uPinch.value) * (1 - U.uShut.value)
+
 
     // ISCHEMIC REGION
     fade(
@@ -735,13 +807,8 @@ export default function HeartModel({
       <primitive object={organs} />
       <primitive object={rig.marker} />
 
-      <BloodFlow
-        beatRef={beatRef}
-        stenRef={stenRef}
-        heartRate={heartRate}
-        stop={stop}
-        visible={STYLE[stop]?.flow ?? false}
-      />
+      <BloodFlow beatRef={beatRef} stenRef={stenRef} heartRate={heartRate} stop={stop} visible={STYLE[stop]?.flow ?? false} />
+      <LegPlaque visible={stop === 'legs' || stop === 'legInside'} uniforms={rig.stream} />
 
       {rig.plaque.length > 0 &&
         (stop === 'heart' || stop === 'narrowing') && (
