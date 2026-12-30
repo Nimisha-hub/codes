@@ -296,7 +296,7 @@ export function ReportOnlyFullReport() {
 
         <section data-pdf-block>
           <h2>{num()}. Heart stage</h2>
-          {isTest && !f.stenosisSeverity && !f.cac ? (
+          {view.stageUnknown ? (
             <p><strong>Not shown.</strong> Your heart test shows signs of reduced blood flow, but not where an artery is narrowed, so the 3D heart cannot show it.</p>
           ) : limitedData ? (
             <p><strong>Not enough data.</strong> Your report has no heart scan and too few values to show a heart stage.</p>

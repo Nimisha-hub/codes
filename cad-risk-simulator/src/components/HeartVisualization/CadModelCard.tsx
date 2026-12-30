@@ -7,6 +7,8 @@ interface Props {
   /** why it doesn't set the stage (a CT grade or calcium score takes priority) */
   overriddenBy?: string;
   ageFromBand: boolean;
+  /** the report's heart test shows reduced blood flow, which the model does not count */
+  heartTestFinding?: boolean;
 }
 
 const pct = (p: number) => `${(100 * p).toFixed(0)}%`;
@@ -23,7 +25,7 @@ const C = {
 };
 const fmt = (v: number) => (Number.isInteger(v) ? String(v) : v.toFixed(1));
 
-export function CadModelCard({ result, drivesStage, overriddenBy, ageFromBand }: Props) {
+export function CadModelCard({ result, drivesStage, overriddenBy, ageFromBand, heartTestFinding = false }: Props) {
   const { probability, reason, filled, raising, lowering } = result;
 
   return (
@@ -34,15 +36,22 @@ export function CadModelCard({ result, drivesStage, overriddenBy, ageFromBand }:
         ROC-AUC {CAD_MODEL_INFO.cvAuroc.toFixed(2)}.
       </p>
 
+      {heartTestFinding && (
+        <div style={{ padding: 10, marginBottom: 10, borderRadius: 9, border: '1px solid #f59e0b', background: 'rgba(245, 158, 11, 0.12)', fontSize: 13, color: C.ink }}>
+          <strong>Your heart test shows signs of reduced blood flow.</strong> That matters more than this estimate
+          {probability === null ? '' : ', which does not count the test'}. Please discuss it with your doctor soon.
+        </div>
+      )}
+
       {probability === null ? (
         <div style={{ padding: 10, borderRadius: 9, background: C.box, fontSize: 13, color: C.ink }}>
           <strong>No result:</strong> {reason}.{' '}
-          {overriddenBy ? `The heart follows ${overriddenBy} instead.` : 'The heart uses the risk factors instead.'}
+          {heartTestFinding && !overriddenBy ? '' : overriddenBy ? `The heart follows ${overriddenBy} instead.` : 'The heart uses the risk factors instead.'}
         </div>
       ) : (
         <>
           <div style={{ display: 'flex', alignItems: 'baseline', gap: 10 }}>
-            <div style={{ fontSize: 30, fontWeight: 700, color: C.ink }}>{pct(probability)}</div>
+            <div style={{ fontSize: heartTestFinding ? 18 : 30, fontWeight: 700, color: C.ink }}>{pct(probability)}</div>
             <div style={{ fontSize: 12, color: C.muted }}>
               chance of CAD
               <br />
@@ -50,7 +59,9 @@ export function CadModelCard({ result, drivesStage, overriddenBy, ageFromBand }:
             </div>
           </div>
           <p style={{ fontSize: 12, color: C.muted, marginTop: 6 }}>
-            {drivesStage
+            {heartTestFinding && drivesStage
+              ? 'From your other values alone.'
+              : drivesStage
               ? probability >= 0.5
                 ? "Sets the heart's stage today: 50%+ narrowing is more likely than not."
                 : 'Under 50%, so the risk factors place the plaque today (kept under 50% narrowing).'

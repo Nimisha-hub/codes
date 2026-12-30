@@ -45,7 +45,7 @@ const STORY: { secs: number; to: number; view: HeartStop; text: string }[] = [
 const BASIS_TEXT: Record<Basis, string> = {
   'ct-angiogram': 'CT angiogram stenosis grade from the report',
   'calcium-score': 'Coronary calcium score sets the band; the risk factors place it within the band',
-  'cad-model': 'CAD model (trained on angiography): 50%+ chance of CAD shows the moderate band; below that the risk factors place it under 50% narrowing. An illustration, not a finding',
+  'cad-model': 'CAD model (trained on heart CT scans): 50%+ chance of CAD shows the moderate band; below that the risk factors place it under 50% narrowing. An illustration, not a finding',
   'risk-factors': 'Risk factors only (no imaging): an illustration, not a finding',
 };
 
@@ -150,6 +150,8 @@ export function HeartVisualizationPage() {
   const inputs = view.heartInputs;
   const cad = view.cad ?? { probability: null, reason: 'no report', filled: [], missing: [], raising: [], lowering: [] };
   const cadProbability = inputs.cadProbability;
+  // a heart test shows reduced blood flow: no forecast or flow figures, which would contradict it
+  const testFinding = view.headline.kind === 'test-finding';
 
   const progression = useMemo(
     () => buildProgression({ ...inputs, cadProbability }, whatIf),
@@ -186,8 +188,19 @@ export function HeartVisualizationPage() {
       ? storyProgress
       : mode === 'manual'
       ? manualProgress
-      : Math.min(MAX_PROGRESS, progression.current + progression.ratePerYear * years);
+      : Math.min(MAX_PROGRESS, progression.current + (testFinding ? 0 : progression.ratePerYear * years));
+  // the patient's own stage is not known; picked stages and the story are examples
+  const stageHidden = view.stageUnknown && mode === 'patient' && !storyPlaying;
+  const exampleStage = testFinding && mode === 'manual';
   const anim = animAt(progress);
+
+  // a newly applied heart test finding stops any forecast that was running
+  useEffect(() => {
+    if (testFinding) {
+      setPlaying(false);
+      setYears(0);
+    }
+  }, [testFinding]);
 
   // play the "if nothing changes" timeline: 25 years in ~12 s
   useEffect(() => {
@@ -232,6 +245,7 @@ export function HeartVisualizationPage() {
     arrest: anim.arrest,
     hrFactor: anim.hrFactor,
     ecg: anim.ecg,
+    hideNarrowing: stageHidden,
   };
 
   // The leg is an example, with its own severity. It keeps the heart's pace.
@@ -289,7 +303,11 @@ export function HeartVisualizationPage() {
           <div className="hv-title">
             <div>
               <h1>3D Heart Visualization</h1>
-              <p>The heart follows the values in your uploaded report. Upload another report and it updates.</p>
+              <p>
+                {view.stageUnknown
+                  ? 'Your heart test shows signs of reduced blood flow, but not where. The 3D heart is a general illustration and does not show it.'
+                  : 'The heart follows the values in your uploaded report. Upload another report and it updates.'}
+              </p>
             </div>
           </div>
           <button type="button" className="hv-btn" onClick={() => window.print()}>
@@ -324,9 +342,10 @@ export function HeartVisualizationPage() {
               <HeartScene levelConfig={levelConfig} stop={stop} heartRate={heartRate} miConfirmed={false} sync={sync} explore={!storyPlaying} focus={focus} onPick={pickPart} leg={legLevel} />
 
               <div className="hv-ov tl">
-                {stop !== 'wall' && <span className="hv-badge" style={cssVar(legView ? STAGE_COLOR[legLevel.stage] : stageColor)}>
-                  <i /> {legView ? `Leg artery example: ${LEG_LEVELS[legIndex].name}` : `Stage ${anim.stage}: ${anim.stageName}`}
+                {stop !== 'wall' && <span className="hv-badge" style={cssVar(legView ? STAGE_COLOR[legLevel.stage] : stageHidden ? '#f59e0b' : stageColor)}>
+                  <i /> {legView ? `Leg artery example: ${LEG_LEVELS[legIndex].name}` : stageHidden ? 'Stage not shown: see your heart test' : `${exampleStage ? 'Example, not this patient: ' : ''}Stage ${anim.stage}: ${anim.stageName}`}
                 </span>}
+                {stageHidden && !legView && stop !== 'wall' && <span className="hv-hintchip">General illustration, not your heart</span>}
                 {(isBodyView(stop) || stop === 'heart') && !storyPlaying && (
                   <span className="hv-hintchip">{isBodyView(stop) ? 'Click a body part to zoom in. Drag to rotate.' : 'Drag to rotate. Scroll to zoom.'}</span>
                 )}
@@ -412,7 +431,7 @@ export function HeartVisualizationPage() {
               <EcgStrip sync={sync} color={anim.arrest > 0.5 ? '#475569' : '#ff3b4e'} />
             </div>
             <p className="hv-note">
-              <strong>{anim.ecg.label}.</strong> Illustrative waveform synchronised with the 3D heart; not the patient's ECG.
+              <strong>{stageHidden ? 'Example waveform' : anim.ecg.label}.</strong> Illustrative waveform synchronised with the 3D heart; not the patient's ECG.
             </p>
           </div>
           <div className="hv-sec">
@@ -438,7 +457,7 @@ export function HeartVisualizationPage() {
 
             <div className="hv-stages">
               {STAGES.map((stage, index) => {
-                const active = anim.stage === index;
+                const active = !stageHidden && anim.stage === index;
                 const inner = (
                   <>
                     <span className="n">Stage {index}</span>
@@ -470,10 +489,22 @@ export function HeartVisualizationPage() {
             </div>
 
             <div className="hv-intensity" aria-hidden="true" style={{ marginTop: 16 }}>
-              <i style={{ left: `${intensityPct}%` }} />
+              {!stageHidden && <i style={{ left: `${intensityPct}%` }} />}
             </div>
 
-            {mode === 'patient' ? (
+            {mode === 'patient' && testFinding ? (
+              <div className="hv-callout">
+                {!view.stageUnknown && (
+                  <div>
+                    <strong>Based on:</strong> {BASIS_TEXT[progression.basis]}
+                  </div>
+                )}
+                <div>
+                  <strong>No forecast:</strong> your heart test shows signs of reduced blood flow, so the app does not estimate how the arteries
+                  will change. Please discuss the test with your doctor soon.
+                </div>
+              </div>
+            ) : mode === 'patient' ? (
               <>
                 <div className="hv-callout">
                   <div>
@@ -564,6 +595,7 @@ export function HeartVisualizationPage() {
           <div className="hv-col">
             <CadModelCard
               result={cad}
+              heartTestFinding={testFinding}
               drivesStage={progression.basis === 'cad-model'}
               overriddenBy={
                 progression.basis === 'ct-angiogram'
@@ -578,11 +610,15 @@ export function HeartVisualizationPage() {
             <div className="card">
               <h3>Live readout</h3>
               <div className="hv-metrics">
-                <Metric label="LAD narrowing" value={`${anim.narrowingPct}%`} source="Modelled, by diameter" />
-                <Metric label="Flow past plaque" value={`${anim.flowPct}%`} />
+                {!stageHidden && <Metric label="LAD narrowing" value={`${anim.narrowingPct}%`} source="Modelled, by diameter" />}
+                {(!testFinding || exampleStage) && <Metric label="Flow past plaque" value={`${anim.flowPct}%`} />}
                 <Metric label={extracted.heartRate === undefined ? "Animation pace (heart rate not in report)" : "Heart rate (animated)"} value={`${animatedHr} bpm`} />
               </div>
-              <p className="hv-note">{anim.stageText}</p>
+              <p className="hv-note">
+                {testFinding && !exampleStage
+                  ? 'Narrowing and blood flow need your doctor’s review of the heart test; the app does not estimate them here.'
+                  : `${exampleStage ? 'Example, not this patient: ' : ''}${anim.stageText}`}
+              </p>
             </div>
 
             <div className="card">

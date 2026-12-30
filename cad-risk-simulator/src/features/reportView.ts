@@ -64,6 +64,9 @@ export interface ReportView {
   assumed: string[];
   history: HistoryItem[];
   heartInputs: ProgressionInputs;
+  /** a heart test shows reduced blood flow and no scan says where an artery is narrowed: the
+   *  3D heart can't show it, and a stage from the other values would read as an all-clear */
+  stageUnknown: boolean;
 }
 
 const STENOSIS_TEXT: Record<string, string> = {
@@ -226,6 +229,7 @@ export function buildReportView(s: ViewSlice): ReportView {
       .map((m) => (m.source === 'typical' ? `${m.label.toLowerCase()} (typical value)` : `${m.label.toLowerCase()}: no`)),
     history,
     heartInputs,
+    stageUnknown: headline.kind === 'test-finding' && !(fields.cac ?? 0) && (fields.stenosisSeverity ?? 'none') === 'none',
   };
 }
 

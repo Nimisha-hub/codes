@@ -22,6 +22,8 @@ declare const HeartScene: import('react').ComponentType<{
     infarct: number;
     arrest: number;
     hrFactor: number;
+    /** leave out the "% narrowed" label (the patient's narrowing is not known) */
+    hideNarrowing?: boolean;
     ecg: {
       st: number;
       t: number;

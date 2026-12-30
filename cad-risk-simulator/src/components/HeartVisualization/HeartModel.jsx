@@ -718,7 +718,7 @@ export default function HeartModel({
           : `Illustrative · ${narrowed}% narrowed`
 
       tagRef.current.style.opacity =
-        stenosis > 0.03 ? '1' : '0'
+        stenosis > 0.03 && !levelConfig?.hideNarrowing ? '1' : '0'
     }
 
     // APPLY AVAILABLE MORPH TARGETS
