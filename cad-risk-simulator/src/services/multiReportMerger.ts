@@ -1,3 +1,4 @@
+// Report validation and extraction fixes: Nimisha (Dec 2026)
 /**
  * Multi-Report Merger Service
  * ===========================
