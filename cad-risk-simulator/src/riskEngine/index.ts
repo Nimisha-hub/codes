@@ -40,7 +40,8 @@ export * from './whoRiskChart';
 
 // ─── Output Types ─────────────────────────────────────────────────────────────
 
-export type RiskBand = 'Low' | 'Moderate' | 'High';
+/** The CAD model uses all five (CAD_BANDS); this rule engine only Low, Moderate and High. */
+export type RiskBand = 'Very low' | 'Low' | 'Moderate' | 'High' | 'Very high';
 
 export interface RiskContributions {
   bloodPressure: number;    // 0–100 sub-score (SBP + hypertension history)

@@ -7,8 +7,6 @@ interface Props {
   /** why it doesn't set the stage (a CT grade or calcium score takes priority) */
   overriddenBy?: string;
   ageFromBand: boolean;
-  /** BP or heart rate came from the live (simulated) readings, not a report */
-  liveVitals: boolean;
 }
 
 const pct = (p: number) => `${(100 * p).toFixed(0)}%`;
@@ -25,15 +23,15 @@ const C = {
 };
 const fmt = (v: number) => (Number.isInteger(v) ? String(v) : v.toFixed(1));
 
-export function CadModelCard({ result, drivesStage, overriddenBy, ageFromBand, liveVitals }: Props) {
+export function CadModelCard({ result, drivesStage, overriddenBy, ageFromBand }: Props) {
   const { probability, reason, filled, raising, lowering } = result;
 
   return (
     <div className="card">
       <h3>CAD Model</h3>
       <p style={{ fontSize: 12, color: C.muted, marginTop: 0 }}>
-        Trained model (logistic regression), runs in the browser. Tested on {CAD_MODEL_INFO.heldoutN} held-out patients: ROC-AUC{' '}
-        {CAD_MODEL_INFO.heldoutAuroc.toFixed(2)}.
+        Trained model (logistic regression), runs in the browser. Cross-validated on {CAD_MODEL_INFO.patients.toLocaleString('en-US')} patients:
+        ROC-AUC {CAD_MODEL_INFO.cvAuroc.toFixed(2)}.
       </p>
 
       {probability === null ? (
@@ -90,27 +88,23 @@ export function CadModelCard({ result, drivesStage, overriddenBy, ageFromBand, l
           Age taken from the middle of the profile's age band; a report with the exact age is more accurate.
         </p>
       )}
-      {liveVitals && (
-        <p style={{ fontSize: 12, color: C.warn, marginTop: 4 }}>
-          Blood pressure and heart rate are the dashboard's live readings; the model expects resting values (after exercise they raise the result).
-        </p>
-      )}
 
       <details style={{ marginTop: 8, fontSize: 12, color: C.muted }}>
         <summary style={{ cursor: 'pointer' }}>About this model</summary>
         <ul style={{ paddingLeft: 18 }}>
           <li>
-            Trained on {CAD_MODEL_INFO.patients} patients referred for coronary angiography ({CAD_MODEL_INFO.dataset}), {pct(CAD_MODEL_INFO.cadRate)} of
-            whom had CAD, so its probabilities run higher than in a screening population.
+            Trained on {CAD_MODEL_INFO.patients.toLocaleString('en-US')} patients without known CAD who had CT coronary angiography (
+            {CAD_MODEL_INFO.dataset}, CC BY 4.0), {pct(CAD_MODEL_INFO.cadRate)} of whom had CAD. They were sent for a heart scan, so its
+            probabilities run higher than in a screening population.
           </li>
           <li>
-            Uses age, sex, systolic BP, heart rate, hypertension, diabetes, family history, smoking, triglycerides, fasting glucose and typical chest
-            pain. LDL and HDL are left out: in this data their effect runs backwards (many patients were already on statins). They still shape the
-            progression speed.
+            Uses age, sex, hypertension, diabetes, family history, smoking and typical chest pain. Blood pressure, heart rate, triglycerides and
+            glucose don&apos;t move the score (the training data doesn&apos;t record them) but count towards having enough data. LDL and HDL added
+            almost nothing; they still shape the progression speed.
           </li>
           <li>
-            Cross-validated ROC-AUC {CAD_MODEL_INFO.cvAuroc.toFixed(2)}; 0.86-0.89 on 1,035 patients from Northern Bangladesh (general heart disease,
-            not CAD).
+            On patients it was not trained on: ROC-AUC 0.87 on 303 from Iran (angiography) and 0.83 on 760 from Northern Bangladesh (general heart
+            disease, not CAD).
           </li>
         </ul>
       </details>

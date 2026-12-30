@@ -17,7 +17,7 @@ export function RiskOverview() {
   let arcColor = '#16A34A'; // emerald
   let arcBgColor = '#DCFCE7';
 
-  if (band === 'High') {
+  if (band === 'High' || band === 'Very high') {
     bandBadgeVariant = 'destructive';
     arcColor = '#DC2626';
     arcBgColor = '#FEE2E2';

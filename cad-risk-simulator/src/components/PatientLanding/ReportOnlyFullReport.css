@@ -58,8 +58,8 @@
 .rofr-grid > div { background: #f5f9fd; border: 1px solid #e3edf7; border-radius: 8px; padding: 8px 12px; }
 .rofr-grid dt { font-size: 11px; color: #6b7280; }
 .rofr-grid dd { margin: 2px 0 0; font-weight: 600; }
-.rofr-tiers { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
-.rofr-tiers > div { border: 1px solid #e5e7eb; border-radius: 8px; padding: 6px 10px; display: flex; justify-content: space-between; color: #6b7280; font-size: 12.5px; }
+.rofr-tiers { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-top: 10px; }
+.rofr-tiers > div { border: 1px solid #e5e7eb; border-radius: 8px; padding: 6px 10px; display: flex; flex-direction: column; color: #6b7280; font-size: 12.5px; }
 .rofr-tiers .is-active { color: #111827; border-width: 2px; }
 .rofr-tier-high { border-color: #f87171 !important; background: #fef2f2; }
 .rofr-tier-moderate { border-color: #fbbf24 !important; background: #fffbeb; }
@@ -90,6 +90,7 @@
 
 /* small shared bits for the report-only widgets */
 .overview-not-in-report { color: var(--t3); font-size: 12.5px; margin: 6px 2px 0; }
+.overview-risk-next { color: var(--t1); font-size: 12.5px; font-weight: 500; margin: 6px 0 0; }
 .overview-risk-assumed { color: var(--t3); font-size: 12px; margin: 4px 0 0; }
 .lab-not-in-report { color: var(--t3) !important; font-weight: 500 !important; font-size: 0.95em; }
 .report-contents-card { padding: 16px 18px; }

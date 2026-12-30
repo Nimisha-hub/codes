@@ -10,7 +10,7 @@
  * - Fully reactive to existing Zustand store data via buildPatientReportData.
  */
 
-import { CAD_BANDS, CAD_BAND_LEGEND } from '../../ml/cadModel';
+import { bandTone, cadBand, CAD_BAND_LEGEND } from '../../ml/cadModel';
 import React, { useState, useRef, useMemo, useEffect } from 'react';
 import html2canvas from 'html2canvas';
 import { jsPDF } from 'jspdf';
@@ -467,9 +467,7 @@ Principal Driver: ${contributors.slice(0, 2).map(c => c.label).join(' + ')}`;
 
   // same bands as the rest of the dashboard (CAD_BANDS)
   const getScoreColor = (score: number) => {
-    if (score >= CAD_BANDS.high * 100) return 'var(--risk-high)';
-    if (score >= CAD_BANDS.moderate * 100) return 'var(--risk-moderate)';
-    return 'var(--risk-low)';
+    return `var(--risk-${bandTone(cadBand(score / 100))})`;
   };
 
   return (
@@ -692,16 +690,16 @@ Principal Driver: ${contributors.slice(0, 2).map(c => c.label).join(' + ')}`;
             </div>
           </div>
 
-          <div className="pr-risk-category-tiers" style={{ gridTemplateColumns: 'repeat(3, 1fr)' }}>
+          <div className="pr-risk-category-tiers" style={{ gridTemplateColumns: 'repeat(5, 1fr)' }}>
             {CAD_BAND_LEGEND.map((b) => (
               <div key={b.band} className={`pr-tier-item ${risk.band === b.band ? 'active' : ''}`}>
                 <span className="pr-tier-range">{b.range}</span>
-                <span className="pr-tier-label">{b.band} Risk</span>
+                <span className="pr-tier-label">{b.band} risk</span>
               </div>
             ))}
           </div>
           <p style={{ fontSize: '11px', color: 'var(--text-tertiary)', marginTop: '8px' }}>
-            Chance of coronary artery disease (50%+ narrowing on angiography) from a model trained on patients referred for angiography, so it
+            Chance of coronary artery disease (50%+ narrowing on angiography) from a model trained on patients sent for a heart CT scan, so it
             reads higher than for the general population. Research prototype, not for clinical use.
           </p>
         </section>

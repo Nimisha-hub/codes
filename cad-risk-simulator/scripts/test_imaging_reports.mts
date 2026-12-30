@@ -99,9 +99,9 @@ for (const f of files) {
     fail(f, `dashboard headline is "${view.headline.kind}", expected "${exp.headline}"`);
   if ((cad.probability !== null) !== exp.modelResult)
     fail(f, `model ${cad.probability === null ? `gave no result (${cad.reason})` : `gave ${Math.round(cad.probability * 100)}%`}, expected ${exp.modelResult ? 'a result' : 'none'}`);
-  // no demo value may reach the model unannounced: anything the report lacks is listed as assumed
+  // no demo value may count as the patient's: anything the report lacks is listed as missing
   for (const k of ['systolic', 'heartRate', 'triglycerides'] as const) {
-    if (r.fields[k] === undefined && !cad.filled.some((q: any) => q.key === k)) fail(f, `${k} not in the report but not listed as assumed`);
+    if (r.fields[k] === undefined && !cad.missing.some((q: any) => q.key === k)) fail(f, `${k} not in the report but not listed as missing`);
   }
   if (failed === before) console.log(`  ✓ ${f}: ${stage}, headline ${view.headline.kind}${cad.probability === null ? '' : ` (model ${Math.round(cad.probability * 100)}%)`}`);
 }

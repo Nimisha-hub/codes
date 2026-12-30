@@ -194,11 +194,25 @@ console.log('\nPersonal identifiers removed on submit');
   const { buildProgression, animAt } = await import('../src/components/HeartVisualization/lib/progression.ts');
   const view = buildReportView(st);
   check(view.headline.kind === 'imaging' && view.headline.band === 'High', 'headline: CAD shown in the report (50-69% narrowing on CT), High', `${view.headline.kind}`);
-  // the model's own estimate, for the inputs panel: Python (ml/cad_lr, same inputs) gives 0.60883
+  // the model's own estimate, for the inputs panel: Python (ml/cad_lr, same inputs) gives 0.11141
   const p = view.cad?.probability ?? NaN;
-  check(Math.abs(p - 0.60883) < 0.0001, 'model estimate 60.9% (matches the Python model)', `got ${p}`);
+  check(Math.abs(p - 0.11141) < 0.0001, 'model estimate 11.1% (matches the Python model)', `got ${p}`);
   const notFromReport = view.modelInputs.filter((m) => m.source !== 'report').map((m) => `${m.label} (${m.source})`);
-  check(notFromReport.length === 0, 'all 11 model inputs come from the report (history section and blood sugar)', notFromReport.join(', '));
+  check(notFromReport.length === 0, 'all 7 model inputs come from the report (history section and blood sugar)', notFromReport.join(', '));
+  check(view.modelInputs.length === 7 && view.cad?.missing.length === 0, 'nothing the model or its data check needs is missing', JSON.stringify(view.cad?.missing));
+  {
+    // values the model doesn't score still decide whether there is enough data for a result
+    const { predictCad, cadBand } = await import('../src/ml/cadModel.ts');
+    const person = { age: 78, male: 1, hypertension: 0, diabetes: 1, familyHistory: 0, currentSmoker: 0, typicalChestPain: 0 };
+    const four = predictCad(person);
+    check(four.probability === null && four.missing.length === 4, 'age, sex and history alone: no result', JSON.stringify(four.reason));
+    const edges: [number, string][] = [[0.02, 'Very low'], [0.05, 'Very low'], [0.06, 'Low'], [0.15, 'Low'], [0.16, 'Moderate'], [0.5, 'Moderate'], [0.51, 'High'], [0.85, 'High'], [0.86, 'Very high']];
+    check(edges.every(([p, b]) => cadBand(p) === b), 'risk bands: ESC cut-offs 5 / 15 / 50 / 85%', JSON.stringify(edges.map(([p]) => [p, cadBand(p)])));
+    const three = predictCad({ ...person, triglycerides: 147 });
+    check(Math.abs((three.probability ?? 0) - 0.5731) < 0.0001, 'with one of the four measured values: 57.3% (matches the Python model)', `got ${three.probability}`);
+    check(predictCad({ ...person, triglycerides: 400, systolic: 190, heartRate: 110, fastingGlucose: 90 }).probability === three.probability, 'blood pressure, heart rate, triglycerides and glucose do not move the estimate', '');
+    check(predictCad({ ...person, age: undefined, triglycerides: 147, systolic: 120, heartRate: 70 }).probability === null, 'no age: no result', '');
+  }
   const byKey = Object.fromEntries(view.modelInputs.map((m) => [m.key, m.value]));
   check(byKey.hypertension === 'Yes' && byKey.currentSmoker === 'No' && byKey.familyHistory === 'No' && byKey.typicalChestPain === 'No' && byKey.diabetes.startsWith('No'),
     'history inputs: hypertension yes; smoker, family history, typical chest pain no; diabetes no (from blood sugar)', JSON.stringify(byKey));

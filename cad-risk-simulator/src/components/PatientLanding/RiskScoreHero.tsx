@@ -9,7 +9,7 @@ export function RiskScoreHero() {
   const band = headline.kind === 'none' || headline.kind === 'insufficient' ? undefined : headline.band;
   const score = isModel ? Math.max(0, Math.min(100, Math.round(headline.probability * 100))) : 0;
   const tokens = bandTokens(band);
-  const bandLabel = band ? `${band} Risk` : 'No result';
+  const bandLabel = band ? `${band} risk` : 'No result';
   const bandColor = tokens.color;
   const bandBg = tokens.bg;
   const bandBorder = tokens.border;
@@ -93,6 +93,7 @@ export function RiskScoreHero() {
         <p className="overview-risk-meaning-p">
           {headline.kind === 'none' ? 'Upload a report to see a result.' : headline.detail}
         </p>
+        {isModel && <p className="overview-risk-next">{headline.nextStep}</p>}
         {isModel && assumed.length > 0 && (
           <p className="overview-risk-assumed">
             Not in your report, so assumed: {assumed.join(', ')}.
@@ -105,9 +106,10 @@ export function RiskScoreHero() {
           </summary>
           <p>
             Everything here comes from the report you uploaded. A trained model estimates the chance of coronary
-            artery disease from age, sex, blood pressure, heart rate, fasting glucose, triglycerides, high blood pressure,
-            diabetes, smoking, family history and chest pain. It was trained on patients referred for angiography, so it
-            reads higher than for the general population. When your report already shows significant narrowing or known
+            artery disease from age, sex, a history of high blood pressure, diabetes, smoking, family history and chest
+            pain. Blood pressure, heart rate, triglycerides and glucose readings are shown on your dashboard but don&apos;t change the
+            estimate, except that high blood sugar counts as diabetes. The model was trained on patients sent for a heart CT scan,
+            so it reads higher than for the general population. When your report already shows significant narrowing or known
             heart disease, that finding is shown instead. Research prototype, not a diagnosis.
           </p>
         </details>

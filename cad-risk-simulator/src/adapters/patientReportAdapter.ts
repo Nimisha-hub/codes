@@ -12,6 +12,7 @@
  * - Uses existing store slices and riskEngine / diseaseSubScores helpers.
  */
 
+import type { RiskBand } from '../riskEngine';
 import { SimState, useSimStore } from '../store/simStore';
 import { computeDiseaseSubScores, DiseaseSubScores } from '../riskEngine/diseaseSubScores';
 import { apoRatioFromState } from '../features/apoRatio';
@@ -83,8 +84,8 @@ export interface PatientReportData {
 
   risk: {
     score: number;
-    band: 'Low' | 'Moderate' | 'High';
-    category: 'Very Low Risk' | 'Low Risk' | 'Moderate Risk' | 'High Risk' | 'Critical Risk';
+    band: RiskBand;
+    category: `${RiskBand} risk`;
     confidence: number;
     meaning: string;
     whoRiskBand?: string;
@@ -254,7 +255,7 @@ export function buildPatientReportData(state?: SimState): PatientReportData {
 
   // 6. Score Meaning (score = the trained CAD model's chance of CAD, bands from CAD_BANDS)
   let meaning = '';
-  if (riskBand === 'Low') {
+  if (riskBand === 'Very low' || riskBand === 'Low') {
     meaning = 'The trained model gives a low chance of coronary artery disease for the values entered.';
   } else if (riskBand === 'Moderate') {
     meaning = 'Some of the values entered point to coronary artery disease. Monitoring and addressing the modifiable risk factors is advised.';
@@ -529,7 +530,7 @@ export function buildPatientReportData(state?: SimState): PatientReportData {
     risk: {
       score: currentScore,
       band: riskBand,
-      category: riskBand === 'High' ? 'High Risk' : riskBand === 'Moderate' ? 'Moderate Risk' : 'Low Risk',
+      category: `${riskBand} risk`,
       confidence: riskConfidence,
       meaning,
       whoRiskBand: s.riskResult?.whoRiskBand?.band,

@@ -14,7 +14,7 @@
 import { useMemo } from 'react';
 import { useSimStore } from '@/store/simStore';
 import type { ExtractedParameterDetail, ReportFields, SimState } from '@/store/simStore';
-import { cadBand, cadInputsFromStore, predictCad } from '@/ml/cadModel';
+import { BAND_NEXT_STEP, bandTone, cadBand, cadInputsFromStore, predictCad } from '@/ml/cadModel';
 import { CAD_MODEL_PARAMS } from '@/ml/cadModelParams';
 import type { CadBand, CadResult } from '@/ml/cadModel';
 import { resolveApoBApoA1Ratio } from '@/features/apoRatio';
@@ -24,7 +24,7 @@ export type Headline =
   | { kind: 'none' }
   | { kind: 'imaging'; band: 'High'; title: string; detail: string }
   | { kind: 'known-disease'; band: 'High'; title: string; detail: string }
-  | { kind: 'model'; band: CadBand; probability: number; title: string; detail: string }
+  | { kind: 'model'; band: CadBand; probability: number; title: string; detail: string; nextStep: string }
   | { kind: 'insufficient'; title: string; detail: string };
 
 export interface HistoryItem {
@@ -54,7 +54,7 @@ export interface ReportView {
   notUsed: string[];
   headline: Headline;
   cad: CadResult | null;
-  /** the model's 11 inputs, with where each value came from */
+  /** the model's inputs, with where each value came from */
   modelInputs: ModelInput[];
   /** inputs not in the report, in words ("heart rate (typical value)", "smoking: no") */
   assumed: string[];
@@ -155,7 +155,8 @@ export function buildReportView(s: ViewSlice): ReportView {
         band: cadBand(cad.probability),
         probability: cad.probability,
         title: 'Estimated chance of coronary artery disease',
-        detail: 'Chance of 50%+ narrowing of a coronary artery, estimated by a trained model from your report. Under 20% is low, 20–49% moderate, 50% or more high.',
+        detail: 'Chance of 50%+ narrowing of a coronary artery, estimated by a trained model from your report.',
+        nextStep: BAND_NEXT_STEP[cadBand(cad.probability)],
       };
     } else {
       headline = {
@@ -163,7 +164,7 @@ export function buildReportView(s: ViewSlice): ReportView {
         title: 'Not enough data in your report',
         detail: cad?.reason?.startsWith('needs')
           ? 'The risk model needs your age, and your report doesn’t give it.'
-          : 'The risk model needs at least your age plus most of: blood pressure, heart rate, triglycerides and fasting glucose. Your report doesn’t give enough of these.',
+          : 'An estimate is only given when your report has your age plus enough of: sex, blood pressure, heart rate, triglycerides and fasting glucose. Your report doesn’t give enough of these.',
       };
     }
   }
@@ -228,7 +229,7 @@ export function useReportView(): ReportView {
 
 /** Band → the dashboard's risk colour tokens */
 export function bandTokens(band: CadBand | undefined) {
-  const t = band === 'High' ? 'high' : band === 'Moderate' ? 'mod' : band === 'Low' ? 'low' : null;
+  const t = band ? ({ low: 'low', moderate: 'mod', high: 'high' } as const)[bandTone(band)] : null;
   return t
     ? { color: `var(--risk-${t})`, bg: `var(--risk-${t}-bg)`, border: `var(--risk-${t}-border)` }
     : { color: 'var(--t3)', bg: 'var(--surface-2)', border: 'var(--line)' };

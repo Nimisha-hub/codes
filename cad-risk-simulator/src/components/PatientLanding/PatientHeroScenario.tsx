@@ -1,5 +1,6 @@
 import { useSimStore } from '@/store/simStore';
 import { useReportView } from '@/features/reportView';
+import { bandTone } from '@/ml/cadModel';
 
 export type RiskLevel = 'low' | 'moderate' | 'high';
 
@@ -9,8 +10,8 @@ export function usePatientScenarioStatus() {
   const { applied, reportCount, headline } = useReportView();
   const scenarioName = !applied ? 'No report yet' : reportCount > 1 ? `${reportCount} reports applied` : 'Report applied';
   const band = headline.kind === 'model' || headline.kind === 'imaging' || headline.kind === 'known-disease' ? headline.band : undefined;
-  const riskLevel: RiskLevel | null = band === 'High' ? 'high' : band === 'Moderate' ? 'moderate' : band === 'Low' ? 'low' : null;
-  const riskLabel = band ? `${band} Risk` : applied ? 'No result' : 'No report';
+  const riskLevel: RiskLevel | null = band ? bandTone(band) : null;
+  const riskLabel = band ? `${band} risk` : applied ? 'No result' : 'No report';
   return { scenarioName, riskLevel, riskLabel, uploadedReport };
 }
 

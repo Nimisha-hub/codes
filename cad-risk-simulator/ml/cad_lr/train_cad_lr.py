@@ -1,27 +1,31 @@
 """Train the in-browser CAD model and write src/ml/cadModelParams.ts.
 
-Logistic regression on 11 fields the dashboard collects, trained on the
-Z-Alizadeh Sani extension dataset (Iran, 303 patients, CAD = 50%+ narrowing on
-angiography; CC BY 4.0, UCI Machine Learning Repository, dataset 411).
+Logistic regression on 7 fields the dashboard collects, trained on the CONFIRM registry
+(patients who had CT coronary angiography; CAD = 50%+ narrowing). Data: Mendeley Data,
+DOI 10.17632/shntp48zv9.1, CC BY 4.0. Paper: Al'Aref et al., Eur Heart J 2020;41:359-367.
 
     pip install -r ml/cad_lr/requirements.txt
+    # download https://data.mendeley.com/datasets/shntp48zv9/1 and put the .xlsx in ml/cad_lr/data/
     python ml/cad_lr/train_cad_lr.py            # from the cad-risk-simulator folder
 
-The data is downloaded into ml/cad_lr/data/ (gitignored, never commit it) and checked
-against a known SHA-256. Evaluation, before the final fit on all 303 patients:
-  - repeated stratified 5-fold cross-validation (5 x 5) on all 303
-  - the same 46-patient held-out split used for the CardioCare model
-    (train_test_split, test_size 0.15, stratified, random_state 42)
+ml/cad_lr/data/ is gitignored: never commit patient data.
+
+Changes made to the data: patients with a known heart attack, stent or bypass are left out
+(the model is for people without known CAD), and so are those under 18 or without a result.
+CONFIRM does not record blood pressure, heart rate, triglycerides or glucose, so the model
+can't use them.
+
+Evaluation: stratified 5-fold cross-validation; every patient is scored by a model that
+never saw them. Optional outside check on Z-Alizadeh Sani (Iran, 303 patients; UCI 411) when
+its .xlsx is in ml/cad_lr/data/ too.
 
 Research prototype, not for clinical use.
 """
 
 from __future__ import annotations
 
-import hashlib
 import json
 import sys
-import urllib.request
 from datetime import date
 from pathlib import Path
 
@@ -31,7 +35,7 @@ import sklearn
 from sklearn.impute import SimpleImputer
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import brier_score_loss, roc_auc_score
-from sklearn.model_selection import RepeatedStratifiedKFold, cross_val_predict, train_test_split
+from sklearn.model_selection import StratifiedKFold, cross_val_predict
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
@@ -39,76 +43,64 @@ HERE = Path(__file__).resolve().parent
 APP = HERE.parents[1]  # cad-risk-simulator/
 DATA_DIR = HERE / "data"
 OUT = APP / "src" / "ml" / "cadModelParams.ts"
-
-# Same file and commit as the CardioCare model it complements.
-COMMIT = "eb11f8c321638c04f34ac6df7012e3a819f23880"
-FILE = "extention_of_Z-Alizadeh_sani_dataset.xlsx"
-URL = f"https://raw.githubusercontent.com/safin-git/cardiocare-app/{COMMIT}/{FILE}"
-SHA256 = "739343245c2ba578b541370217531750d8e936022f928b83e0d91756caa3ff0b"
-
-C = 0.5            # L2 regularisation strength (fixed, not tuned on the test split)
 RANDOM_STATE = 42
+C = 0.5
 
-# feature key -> (label, unit). Keys are what src/ml/cadModel.ts uses.
-#
-# Left out on purpose: LDL, HDL, BMI, breathlessness and atypical chest pain. In this
-# cath-lab population their effect runs the wrong way (e.g. higher LDL -> lower CAD
-# probability, likely because many CAD patients were already on statins), so in the
-# dashboard raising LDL would lower the score. Dropping them didn't cost accuracy:
-# repeated 5-fold CV ROC-AUC 0.913 with all 16 fields, 0.918 with these 11. Lipids
-# still drive the animation's progression speed through the risk factors.
+# key (as in src/ml/cadModel.ts): (label, unit)
 FEATURES = {
     "age": ("Age", "years"),
     "male": ("Male sex", ""),
-    "systolic": ("Systolic BP", "mmHg"),
-    "heartRate": ("Heart rate", "bpm"),
     "hypertension": ("Hypertension", ""),
     "diabetes": ("Diabetes", ""),
     "familyHistory": ("Family history of CAD", ""),
     "currentSmoker": ("Current smoker", ""),
-    "triglycerides": ("Triglycerides", "mg/dL"),
-    "fastingGlucose": ("Fasting glucose", "mg/dL"),
     "typicalChestPain": ("Typical chest pain", ""),
 }
+NEEDED = {"age", "sex", "htn", "dm", "famhx", "smokecurrent", "typicality", "stenosis_50",
+          "past_mi", "past_pci", "past_cabg"}
 
 
-def download() -> Path:
-    DATA_DIR.mkdir(parents=True, exist_ok=True)
-    path = DATA_DIR / FILE
-    if not path.exists():
-        print(f"Downloading {FILE} ...")
-        urllib.request.urlretrieve(URL, path)
-    digest = hashlib.sha256(path.read_bytes()).hexdigest()
-    if digest != SHA256:
-        sys.exit(f"SHA-256 mismatch for {path}: {digest}")
-    return path
+def read_confirm() -> pd.DataFrame:
+    for path in sorted(DATA_DIR.rglob("*.xlsx")):
+        if NEEDED <= set(pd.read_excel(path, nrows=0).columns):
+            print(f"Reading {path.name} ...")
+            return pd.read_excel(path, usecols=sorted(NEEDED))
+    sys.exit(f"CONFIRM .xlsx not found in {DATA_DIR}. See the top of this file.")
 
 
-def load(path: Path) -> tuple[pd.DataFrame, np.ndarray]:
+def load(d: pd.DataFrame) -> tuple[pd.DataFrame, np.ndarray]:
+    known_cad = (d["past_mi"] == 1) | (d["past_pci"] == 1) | (d["past_cabg"] == 1)
+    d = d[~known_cad & d["stenosis_50"].notna() & (d["age"] >= 18) & d["sex"].notna()].reset_index(drop=True)
+    X = pd.DataFrame({
+        "age": d["age"],
+        "male": d["sex"],
+        "hypertension": d["htn"],
+        "diabetes": d["dm"],
+        "familyHistory": d["famhx"],
+        "currentSmoker": d["smokecurrent"],
+        # 3 = typical angina: brought on by exertion and relieved by rest
+        "typicalChestPain": (d["typicality"] == 3).astype(float).where(d["typicality"].notna()),
+    })[list(FEATURES)].astype(float)
+    return X, d["stenosis_50"].astype(int).to_numpy()
+
+
+def load_zalizadeh() -> tuple[pd.DataFrame, np.ndarray] | None:
+    path = next(DATA_DIR.rglob("*Alizadeh*.xlsx"), None)
+    if path is None:
+        return None
     z = pd.read_excel(path)
     X = pd.DataFrame({
-        "age": z["Age"],
-        "male": (z["Sex"] == "Male").astype(int),
-        "systolic": z["BP"],
-        "heartRate": z["PR"],
-        "hypertension": z["HTN"],
-        "diabetes": z["DM"],
-        "familyHistory": z["FH"],
-        "currentSmoker": z["Current Smoker"],
-        "triglycerides": z["TG"],
-        "fastingGlucose": z["FBS"],
-        "typicalChestPain": z["Typical Chest Pain"],
+        "age": z["Age"], "male": (z["Sex"] == "Male").astype(int), "hypertension": z["HTN"], "diabetes": z["DM"],
+        "familyHistory": z["FH"], "currentSmoker": z["Current Smoker"], "typicalChestPain": z["Typical Chest Pain"],
     })[list(FEATURES)].astype(float)
-    y = (z["Cath"] == "CAD").astype(int).to_numpy()
-    return X, y
+    return X, (z["Cath"] == "CAD").astype(int).to_numpy()
 
 
 def model():
-    return make_pipeline(SimpleImputer(strategy="median"), StandardScaler(),
-                         LogisticRegression(C=C, max_iter=5000))
+    return make_pipeline(SimpleImputer(strategy="median"), StandardScaler(), LogisticRegression(C=C, max_iter=5000))
 
 
-def bootstrap_auc(y, p, n=2000, seed=RANDOM_STATE):
+def bootstrap_auc(y, p, n=1000, seed=RANDOM_STATE):
     rng = np.random.default_rng(seed)
     pos, neg = np.flatnonzero(y == 1), np.flatnonzero(y == 0)
     s = [roc_auc_score(y[i], p[i]) for i in
@@ -117,44 +109,34 @@ def bootstrap_auc(y, p, n=2000, seed=RANDOM_STATE):
 
 
 def main() -> None:
-    X, y = load(download())
+    X, y = load(read_confirm())
     print(f"{len(y)} patients, {y.mean():.1%} CAD")
 
-    # 1) repeated cross-validation on all patients
-    cv = RepeatedStratifiedKFold(n_splits=5, n_repeats=5, random_state=RANDOM_STATE)
-    fold_auc = []
-    for tr, te in cv.split(X, y):
-        m = model().fit(X.iloc[tr], y[tr])
-        fold_auc.append(roc_auc_score(y[te], m.predict_proba(X.iloc[te])[:, 1]))
-    oof = cross_val_predict(model(), X, y, cv=5, method="predict_proba")[:, 1]
-
-    # 2) held-out 46 patients (same split as the CardioCare model)
-    X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.15, stratify=y,
-                                              random_state=RANDOM_STATE)
-    held = model().fit(X_tr, y_tr)
-    p_te = held.predict_proba(X_te)[:, 1]
-    lo, hi = bootstrap_auc(y_te, p_te)
-
+    # 1) cross-validation: each patient scored by a model that never saw them
+    cv = StratifiedKFold(5, shuffle=True, random_state=RANDOM_STATE)
+    oof = cross_val_predict(model(), X, y, cv=cv, method="predict_proba")[:, 1]
     metrics = {
-        "cv_auroc_mean": float(np.mean(fold_auc)),
-        "cv_auroc_sd": float(np.std(fold_auc)),
-        "cv_scheme": "5-fold stratified, repeated 5 times, all 303 patients",
+        "cv_auroc": float(roc_auc_score(y, oof)),
+        "cv_auroc_ci95": list(bootstrap_auc(y, oof)),
+        "cv_scheme": "5-fold stratified; every patient scored by a model that never saw them",
         "cv_brier": float(brier_score_loss(y, oof)),
-        "heldout_n": int(len(y_te)),
-        "heldout_auroc": float(roc_auc_score(y_te, p_te)),
-        "heldout_auroc_ci95": [lo, hi],
-        "heldout_brier": float(brier_score_loss(y_te, p_te)),
+        "cv_mean_predicted": float(oof.mean()),
     }
+
+    # 2) final model on all patients
+    final = model().fit(X, y)
+    outside = load_zalizadeh()
+    if outside:
+        Xz, yz = outside
+        metrics["zalizadeh_auroc"] = float(roc_auc_score(yz, final.predict_proba(Xz)[:, 1]))
     for k, v in metrics.items():
         print(f"  {k}: {v}")
 
-    # 3) final model on all 303 patients
-    final = model().fit(X, y)
     imputer, scaler, lr = final.named_steps.values()
     out = {
         "name": "Arohan in-browser CAD model (logistic regression)",
         "version": date.today().isoformat(),
-        "target": "CAD on coronary angiography (50%+ narrowing in at least one artery)",
+        "target": "CAD on CT coronary angiography (50%+ narrowing in at least one artery)",
         "features": [
             {"key": k, "label": lab, "unit": unit,
              "median": float(imputer.statistics_[i]),
@@ -164,7 +146,8 @@ def main() -> None:
         ],
         "intercept": float(lr.intercept_[0]),
         "training": {
-            "dataset": "Extension of Z-Alizadeh Sani (UCI 411), Iran",
+            "dataset": "CONFIRM registry",
+            "source": "Al'Aref et al., Eur Heart J 2020;41:359-367; data DOI 10.17632/shntp48zv9.1",
             "license": "CC BY 4.0",
             "patients": int(len(y)),
             "cad_rate": float(y.mean()),
@@ -173,7 +156,6 @@ def main() -> None:
         },
         "metrics": metrics,
     }
-    OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(
         "// Generated by ml/cad_lr/train_cad_lr.py. Do not edit by hand: retrain instead.\n"
         "export const CAD_MODEL_PARAMS = " + json.dumps(out, indent=2, ensure_ascii=False) + " as const;\n",

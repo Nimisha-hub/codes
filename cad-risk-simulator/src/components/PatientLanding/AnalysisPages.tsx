@@ -7,7 +7,7 @@ import type { PhysiologicalSnapshot } from '../../fusion';
 import { WEIGHTS } from '../../riskEngine';
 import type { RiskContributions } from '../../riskEngine';
 import { TriangleAlert } from 'lucide-react';
-import { CAD_MODEL_INFO } from '../../ml/cadModel';
+import { bandTone, CAD_MODEL_INFO } from '../../ml/cadModel';
 
 function PageHeader({
   eyebrow,
@@ -291,16 +291,17 @@ export function RiskEnginePreview() {
         <div>
           <span className="analysis-eyebrow">{isModel ? 'TRAINED CAD MODEL' : 'RESULT'}</span>
           <strong className="risk-score-number">{isModel ? formatChance(headline.probability) : band ? '!' : '—'}</strong>
-          <span className={`risk-band-label risk-band-${(band ?? 'Low').toLowerCase()}`}>
+          <span className={`risk-band-label risk-band-${band ? bandTone(band) : 'low'}`}>
             {band ? `${band} risk` : headline.kind === 'none' ? 'No report yet' : 'No result'}
           </span>
         </div>
         <p>
           {headline.kind === 'none' ? 'Upload a report to see a result.' : headline.detail}{' '}
+          {isModel && <><strong>{headline.nextStep}</strong>{' '}</>}
           {isModel && (
             <>
-              The model is a logistic regression trained on {CAD_MODEL_INFO.patients} angiography patients (held-out ROC-AUC{' '}
-              {CAD_MODEL_INFO.heldoutAuroc.toFixed(2)}). Research prototype, not a diagnosis.
+              The model is a logistic regression trained on {CAD_MODEL_INFO.patients.toLocaleString('en-US')} heart CT patients (cross-validated
+              ROC-AUC {CAD_MODEL_INFO.cvAuroc.toFixed(2)}). Research prototype, not a diagnosis.
             </>
           )}
         </p>
@@ -340,9 +341,9 @@ export function RiskEnginePreview() {
           </table>
           <p className="analysis-note">
             {headline.kind === 'insufficient'
-              ? `No result: ${cad?.reason}. The model needs age and can fill at most 3 blank values.`
+              ? `No result: ${cad?.reason}. An estimate needs your age, and at most 3 missing among sex, blood pressure, heart rate, triglycerides and fasting glucose.`
               : isModel
-                ? 'Up to 3 blank values are filled with the typical value of the patients the model was trained on.'
+                ? 'Blood pressure, heart rate, triglycerides and glucose don’t change the estimate, except that high blood sugar counts as diabetes.'
                 : 'Shown for reference: your report’s finding is used instead of the model.'}
           </p>
         </div>
@@ -570,12 +571,12 @@ export function SimLogsPreview() {
         message: 'Motion-artifact proxy flagged; optical lipid estimates may be less reliable.',
       });
     }
-    if (riskResult.band === 'High') {
+    if (bandTone(riskResult.band) === 'high') {
       entries.push({
         id: ++nextId.current,
         time,
         type: 'ALERT',
-        message: `High risk band · chance of CAD ${riskResult.score}%`,
+        message: `${riskResult.band} risk band · chance of CAD ${riskResult.score}%`,
       });
     }
     if (previousScore.current !== null && Math.abs(riskResult.score - previousScore.current) >= 5) {
@@ -691,11 +692,11 @@ export function InfoPreview() {
       title: 'Risk model',
       description: 'The chance of coronary artery disease (50% or more narrowing of a coronary artery), from a trained model.',
       points: [
-        `Logistic regression trained on ${CAD_MODEL_INFO.patients} patients referred for angiography (${CAD_MODEL_INFO.dataset}). Held-out ROC-AUC ${CAD_MODEL_INFO.heldoutAuroc.toFixed(2)} on ${CAD_MODEL_INFO.heldoutN} patients.`,
-        'It uses age, sex, systolic blood pressure, heart rate, high blood pressure, diabetes, family history, smoking, triglycerides, fasting glucose and typical chest pain.',
-        'Bands: under 20% Low, 20–49% Moderate, 50% or more High. Trained on a cath-lab population, so it reads higher than for the general population.',
+        `Logistic regression trained on ${CAD_MODEL_INFO.patients.toLocaleString('en-US')} patients who had a heart CT scan (CONFIRM registry; Al’Aref et al., Eur Heart J 2020; data DOI 10.17632/shntp48zv9.1, CC BY 4.0, patients with known heart disease left out). Cross-validated ROC-AUC ${CAD_MODEL_INFO.cvAuroc.toFixed(2)}.`,
+        'It uses age, sex, a history of high blood pressure, diabetes (stated, or shown by blood sugar), family history, smoking and typical chest pain. Blood pressure, heart rate, triglycerides and glucose readings don’t otherwise change it.',
+        'Bands, from the 2024 European Society of Cardiology guideline: 5% or less Very low, 6–15% Low, 16–50% Moderate, 51–85% High, over 85% Very high. Trained on patients sent for a heart scan, so it reads higher than for the general population.',
         'If your report already shows 50%+ narrowing or known heart disease, that finding is shown instead of an estimate.',
-        'It needs your age, and fills at most 3 missing values with typical ones; history your report does not mention counts as no.',
+        'It gives no result without your age, or with more than 3 missing among sex, blood pressure, heart rate, triglycerides and fasting glucose. History your report does not mention counts as no.',
         'Not a validated clinical assessment; it should not guide treatment decisions.',
       ],
     },

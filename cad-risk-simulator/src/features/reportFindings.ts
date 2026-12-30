@@ -3,6 +3,7 @@
 // Used by the detailed patient report. Everything comes from the uploaded report's own values;
 // a value the report doesn't give is left out, never filled in. Ranges are common adult guide
 // values (NCEP ATP III lipids, ADA glucose, 140/90 blood pressure, Asian Indian BMI).
+import { BAND_NEXT_STEP, type CadBand } from '@/ml/cadModel';
 import type { ReportFields } from '@/store/simStore';
 import type { HistoryItem } from '@/features/reportView';
 import { resolveApoBApoA1Ratio } from '@/features/apoRatio';
@@ -95,7 +96,7 @@ export interface RecommendedActions {
 
 /** General next steps from the result and the report's own values (fixed rules, not advice). */
 export function recommendedActions(
-  f: ReportFields, band: 'Low' | 'Moderate' | 'High' | undefined, kind: string, history: HistoryItem[],
+  f: ReportFields, band: CadBand | undefined, kind: string, history: HistoryItem[],
 ): RecommendedActions {
   const doctor: string[] = [];
   const lifestyle: string[] = [];
@@ -106,9 +107,7 @@ export function recommendedActions(
   const lipids = (f.ldl ?? 0) >= 100 || (f.totalCholesterol ?? 0) >= 200 || (f.triglycerides ?? 0) >= 150;
 
   if (kind === 'imaging' || kind === 'known-disease') doctor.push('Your report shows heart disease: follow up with your cardiologist about treatment and next tests.');
-  else if (band === 'High') doctor.push('High estimated risk: see a doctor soon to discuss further heart tests.');
-  else if (band === 'Moderate') doctor.push('Moderate estimated risk: discuss this result and your risk factors.');
-  else if (band === 'Low') doctor.push('Low estimated risk: show this report at your next routine visit.');
+  else if (band) doctor.push(`${band} estimated risk: ${BAND_NEXT_STEP[band].charAt(0).toLowerCase()}${BAND_NEXT_STEP[band].slice(1)}`);
   else doctor.push('There are not enough values for a result. Ask which heart checks you need.');
   if (f.chestPain === 'typical') doctor.push('Your report mentions chest pain on exertion: have it checked soon.');
   if (highBp) doctor.push('Blood pressure is high: have it rechecked.');

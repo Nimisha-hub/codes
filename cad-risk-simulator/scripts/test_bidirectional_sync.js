@@ -168,7 +168,7 @@ async function testBidirectionalSync() {
 
   const riskResult = scoreFromSnapshot(snapshot, reReadState.patientProfile);
   assert('Risk score computed cleanly (>0 and <=100)', riskResult.score > 0 && riskResult.score <= 100, `(Score: ${riskResult.score})`);
-  assert('Risk band assigned', ['Low', 'Moderate', 'High'].includes(riskResult.band));
+  assert('Risk band assigned', ['Very low', 'Low', 'Moderate', 'High', 'Very high'].includes(riskResult.band));
 
   console.log(`\n===========================================`);
   console.log(`PHASE 7 TOTAL PASSED: ${passed}`);

@@ -14,7 +14,6 @@
  */
 
 import { crossSection, distalFlowPct } from './risk'
-import { CAD_BANDS } from '../../../ml/cadModel'
 
 export type Smoking = 'never' | 'former' | 'current'
 export type Activity = 'sedentary' | 'moderate' | 'active'
@@ -385,15 +384,15 @@ export function buildProgression(inputs: ProgressionInputs, whatIf: WhatIf = {})
 /**
  * Today's narrowing when the CAD model answered. The model was trained on angiography,
  * where CAD means 50%+ narrowing, so it answers one question: is there 50%+ narrowing?
- *   P >= CAD_BANDS.high (0.5): moderate band, 50% at P = 0.5 up to 69% at P = 1. It can't
+ *   P >= 0.5:                moderate band, 50% at P = 0.5 up to 69% at P = 1. It can't
  *                            tell moderate from severe, so without imaging never more.
  *   P <  0.5:                the risk factors place it, kept under 50% narrowing.
  * Illustrative mapping; needs clinical review.
  */
 export function cadModelCurrent(p: number, riskFactorCurrent: number): number {
   const q = clamp01(p)
-  const { high } = CAD_BANDS
-  if (q >= high) return sForDiameterNarrowing(0.5 + 0.19 * ((q - high) / (1 - high)))
+  const half = 0.5
+  if (q >= half) return sForDiameterNarrowing(0.5 + 0.19 * ((q - half) / (1 - half)))
   return Math.min(riskFactorCurrent, sForDiameterNarrowing(0.49))
 }
 

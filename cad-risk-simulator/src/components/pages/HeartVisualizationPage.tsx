@@ -148,7 +148,7 @@ export function HeartVisualizationPage() {
   const extracted = view.fields;
   const heartRate = extracted.heartRate ?? 70; // animation pace only when the report has none
   const inputs = view.heartInputs;
-  const cad = view.cad ?? { probability: null, reason: 'no report', filled: [], raising: [], lowering: [] };
+  const cad = view.cad ?? { probability: null, reason: 'no report', filled: [], missing: [], raising: [], lowering: [] };
   const cadProbability = inputs.cadProbability;
 
   const progression = useMemo(
@@ -572,12 +572,7 @@ export function HeartVisualizationPage() {
                     ? 'the calcium score in your report'
                     : undefined
               }
-              // values a report lacked are listed by the card as assumed (typical value) instead
               ageFromBand={extracted?.age === undefined && !reportUnmeasured.includes('age')}
-              liveVitals={
-                (extracted?.systolic === undefined && !reportUnmeasured.includes('systolic')) ||
-                (extracted?.heartRate === undefined && !reportUnmeasured.includes('heartRate'))
-              }
             />
 
             <div className="card">

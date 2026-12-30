@@ -5,7 +5,7 @@ import { jsPDF } from 'jspdf';
 import { Download, Printer } from 'lucide-react';
 import { useSimStore } from '@/store/simStore';
 import { formatChance, useReportView } from '@/features/reportView';
-import { CAD_BAND_LEGEND } from '@/ml/cadModel';
+import { bandTone, CAD_BAND_LEGEND } from '@/ml/cadModel';
 import { clinicalFindings, recommendedActions, resolvedRatio } from '@/features/reportFindings';
 import type { Finding } from '@/features/reportFindings';
 import { animAt, buildProgression } from '../HeartVisualization/lib/progression';
@@ -197,13 +197,14 @@ export function ReportOnlyFullReport() {
             <div>
               <h3>{headline.kind === 'none' ? 'Result' : headline.title}</h3>
               <p>{headline.kind === 'none' ? '' : headline.detail}</p>
+              {headline.kind === 'model' && <p><strong>{headline.nextStep}</strong></p>}
               {assumed.length > 0 && <p className="rofr-muted">Not in your report, so assumed: {assumed.join(', ')}.</p>}
             </div>
           </div>
           {headline.kind === 'model' && (
             <div className="rofr-tiers">
               {CAD_BAND_LEGEND.map((b) => (
-                <div key={b.band} className={band === b.band ? `is-active rofr-tier-${b.band.toLowerCase()}` : ''}>
+                <div key={b.band} className={band === b.band ? `is-active rofr-tier-${bandTone(b.band)}` : ''}>
                   <strong>{b.band}</strong>
                   <span>{b.range}</span>
                 </div>
@@ -348,7 +349,7 @@ export function ReportOnlyFullReport() {
         </section>
 
         <footer className="rofr-foot">
-          Research prototype by Hasprana Health Care Solutions. The risk model was trained on patients referred for angiography and is
+          Research prototype by Hasprana Health Care Solutions. The risk model was trained on patients sent for a heart CT scan (CONFIRM registry, CC BY 4.0) and is
           not a diagnosis or medical advice. Discuss your results with a doctor.
         </footer>
         </div>
