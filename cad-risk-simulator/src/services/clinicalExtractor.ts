@@ -59,10 +59,10 @@ export const COMMON_UNSUPPORTED_TESTS: { name: string; pattern: RegExp }[] = [
   { name: 'Serum Sodium', pattern: /\b(?:Serum\s+)?Sodium\b|\bNa\+\b/i },
   { name: 'Serum Chloride', pattern: /\b(?:Serum\s+)?Chloride\b|\bCl-\b/i },
   { name: 'Serum Calcium', pattern: /(?<!Coronary\s+(?:Artery\s+)?)\b(?:Serum\s+)?Calcium\b(?!\s+(?:Scor|CAC|Agatston|\())/i },
-  { name: 'Hemoglobin (CBC)', pattern: /\b(?:Total\s+)?Hemoglobin\b(?!\s*A1c|\s*A1C)/i },
+  { name: 'Hemoglobin (CBC)', pattern: /(?<!Glycated\s+|Glycosylated\s+)\b(?:Total\s+)?Hemoglobin\b(?!\s*A1c|\s+variants?)/i },
   { name: 'Platelet Count', pattern: /\b(?:Platelet\s+Count|Platelets)\b/i },
   { name: 'White Blood Cell Count (WBC)', pattern: /\b(?:White\s+Blood\s+Cell|WBC(?:\s+Count)?|Leukocyte\s+Count)\b/i },
-  { name: 'Red Blood Cell Count (RBC)', pattern: /\b(?:Red\s+Blood\s+Cell|RBC(?:\s+Count)?|Erythrocyte\s+Count)\b/i },
+  { name: 'Red Blood Cell Count (RBC)', pattern: /\b(?:Red\s+Blood\s+Cell|RBC(?:\s+Count)?(?!\s+antigen)|Erythrocyte\s+Count)\b/i },
   { name: 'Estimated GFR (eGFR)', pattern: /\b(?:Estimated\s+GFR|eGFR|GFR)\b/i },
   { name: 'Total Bilirubin', pattern: /\b(?:Total\s+)?Bilirubin\b/i },
   { name: 'ALT / SGPT', pattern: /\b(?:ALT|SGPT|Alanine\s+Aminotransferase)\b/i },
@@ -287,7 +287,12 @@ function extractNumericMetric(
  * When pageNumber is provided, records source page metadata for full traceability.
  */
 export function parseClinicalText(rawText: string, pageNumber?: number): ExtractedReportResult {
-  const text = cleanOcrText(rawText);
+  // Ages printed in years, months and days ("40 Y 7 M 3 D/F") are cut to the years ("40 Y /F"):
+  // otherwise the M for months is read as Male and a female patient is shown as male.
+  const text = cleanOcrText(rawText).replace(
+    /\b(\d{1,3})\s*Y(?:(?:ea)?rs?)?\.?[ ,]*\d{1,2}\s*M(?:onths?|ths?)?\b\.?(?:[ ,]*\d{1,2}\s*D(?:ays?)?\b\.?)?/gi,
+    '$1 Y '
+  );
   const fields: ReportFields = {};
   const parameterDetails: ExtractedParameterDetail[] = [];
   let count = 0;
@@ -296,9 +301,9 @@ export function parseClinicalText(rawText: string, pageNumber?: number): Extract
   // Patient Name
   // Titles (Mr/Mrs/Ms/Miss/Dr/Smt/Shri/Kumari...) are dropped from the name; see the sex fallback below.
   const nameMatch =
-    text.match(/(?:Patient\s*Name|Patient\s*Full\s*Name|Full\s*Name|Pt\s*Name|Name\s*of\s*Patient)[\s.:|-]+(?:(?:Mrs|Mr|Ms|Miss|Dr|Smt|Shri|Sri|Kum|Kumari|Master)[.:,]?\s+)?([A-Za-z\s.]{3,35})/i) ||
-    text.match(/(?:^|\n)\s*Name[\s.:|-]+(?:(?:Mrs|Mr|Ms|Miss|Dr|Smt|Shri|Sri|Kum|Kumari|Master)[.:,]?\s+)?([A-Za-z\s.]{3,35})/i) ||
-    text.match(/(?:^|\n)\s*Patient\s*[:|]\s*(?:(?:Mrs|Mr|Ms|Miss|Dr|Smt|Shri|Sri|Kum|Kumari|Master)[.:,]?\s+)?([A-Za-z\s.]{3,35})/i);
+    text.match(/(?:Patient\s*(?:\/\s*Customer\s*)?Name|Patient\s*Full\s*Name|Full\s*Name|Pt\s*Name|Name\s*of\s*Patient)[\s.:|-]+(?:(?:Mrs|Mr|Ms|Miss|Dr|Smt|Shri|Sri|Kum|Kumari|Master)(?:[.:,]\s*|\s+))?([A-Za-z\s.]{3,35})/i) ||
+    text.match(/(?:^|\n)\s*Name[\s.:|-]+(?:(?:Mrs|Mr|Ms|Miss|Dr|Smt|Shri|Sri|Kum|Kumari|Master)(?:[.:,]\s*|\s+))?([A-Za-z\s.]{3,35})/i) ||
+    text.match(/(?:^|\n)\s*Patient\s*[:|]\s*(?:(?:Mrs|Mr|Ms|Miss|Dr|Smt|Shri|Sri|Kum|Kumari|Master)(?:[.:,]\s*|\s+))?([A-Za-z\s.]{3,35})/i);
   if (nameMatch) {
     // A name ends at a line break, a tab, or the next column: a gap wider than the gap between
     // its words. Text PDFs often put two spaces between every word ("Meera  Nair  Age/Sex"),
@@ -309,7 +314,7 @@ export function parseClinicalText(rawText: string, pageNumber?: number): Extract
     if (gaps.some((g) => g > wordGap)) rawName = rawName.split(new RegExp(` {${wordGap + 1},}`))[0];
     rawName = rawName
       // stop at the next label; "/" too, since OCR joins columns with one space ("Deepa S Age/Sex : 39")
-      .replace(/(?:Patient\s*ID|\bPID\b|\bUHID\b|\bAge|\bGender|\bSex|\bDate|\bRef|\bDOB|\bPhone|\bDr)(?:[\s.:|/-].*|$)/i, '')
+      .replace(/(?:Patient\s*ID|\bPID\b|\bUHID\b|\bAge|\bGender|\bSex|\bCollected|\bReceived|\bDate|\bRef|\bDOB|\bPhone|\bDr)(?:[\s.:|/-].*|$)/i, '')
       .replace(/\s+/g, ' ')
       .replace(/[\s.,:;-]+$/, '')
       .trim();
@@ -323,21 +328,40 @@ export function parseClinicalText(rawText: string, pageNumber?: number): Extract
 
   // Patient ID (enforce word boundary \bPID\b so LIPID is never confused with PID)
   const idMatch =
-    text.match(/(?:Patient\s*No\.?\s*[/\\|]?\s*U[FH]ID|Patient\s*ID|\bPID\b|\bUHID\b|MRN|Patient\s*#|Reg(?:\.|istration)?\s*No\.?|Case\s*No\.?)[\s.:|=/]+([A-Za-z0-9-_/]{4,35})/i);
+    text.match(/(?:Patient\s*No\.?\s*[/\\|]?\s*U[FH]ID|Patient\s*ID|\bPID\b|\bUHID\b(?:\s*\/\s*MR\s*No\.?)?|MRN|Patient\s*#|Reg(?:\.|istration)?\s*(?:No\.?|ID\b)|Case\s*No\.?)[\s.:|=/]+([A-Za-z0-9](?:[A-Za-z0-9_/-]|\.(?=[A-Za-z0-9])){3,34})/i);
   if (idMatch) {
     const rawId = idMatch[1].trim();
-    if (!/^(?:UTD|UFID|PROFILE|NORMAL|RESULT)$/i.test(rawId)) {
+    // A prescription prints the doctor's own registration number ("Dr. ..., MBBS / Reg. No: KMC 12345").
+    // It is not the patient's ID: skip a "Reg No" on, or up to two lines below, a doctor's line.
+    const isRegNo = /^Reg/i.test(idMatch[0]);
+    const nearby = text.slice(0, idMatch.index! + idMatch[0].length).split('\n').slice(-3).join('\n');
+    const isDoctorReg = isRegNo && (/\b(?:MBBS|DNB|M\.?D|M\.?S|BAMS|BHMS|BDS)\b|\bDr\b/i.test(nearby) || /^(?:KMC|MCI|NMC|TNMC|MMC|DMC|APMC|TSMC)/i.test(rawId));
+    if (!isDoctorReg && !/^(?:UTD|UFID|PROFILE|NORMAL|RESULT)$/i.test(rawId)) {
       fields.patientId = rawId;
     }
   }
 
-  // Age
-  // (?!\d) rather than \b so "Age: 52Y/F" reads 52
-  const ageMatch = text.match(/(?:^|\n|\s|\b)(?:Age|Age\s*[/\\|]?\s*(?:Gender|Sex))[\s.:|+]+(\d{1,3})(?!\d)/i);
-  if (ageMatch) {
-    const age = parseInt(ageMatch[1], 10);
+  // Age: the first "Age" label whose value is a patient's age. Skipped:
+  //   - a date of birth in the same field: "DOB/Age : 01-05-1987 / 39 Y" reads 39, not 1
+  //   - reference ranges by age: "Age 1 - 9 Years : 145 - 420" (ALP, haemoglobin, lipids)
+  //   - a label with no number after it ("Age/Sex : F/39" is read by the combined label below)
+  // The label may carry its unit: "Age (Yrs) : 39", "Age(Y)/Sex : 39/F", "Age in years : 39".
+  // (?!\d) rather than \b so "Age: 52Y/F" reads 52.
+  const AGE_LABEL =
+    /(?:^|[\s/\\|(,;]|\b)(?:Patient\s*)?Age(?:\s*\(\s*(?:Y|Yr|Yrs|Years?)\s*\)|\s+in\s+(?:years|yrs))?(?:\s*[/\\|]\s*(?:Gender|Sex)(?:\s*\(\s*[A-Za-z]{1,3}\s*\))?)?[\s.:|+=-]+/gi;
+  for (const label of text.matchAll(AGE_LABEL)) {
+    let value = text.slice(label.index! + label[0].length, label.index! + label[0].length + 40);
+    // a date of birth first: read the age after it, if any
+    const dob = value.match(/^\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}\s*[/\\|,(-]?\s*/);
+    if (dob) value = value.slice(dob[0].length);
+    const num = value.match(/^(\d{1,3})(?!\d)/);
+    if (!num) continue;
+    // a range ("1 - 9", "1 Yr to 10 Yrs") is a reference interval, not this patient's age
+    if (/^\d{1,3}\s*(?:Y|Yr|Yrs|Years?)?\.?\s*(?:-|–|to)\s*\d/i.test(value)) continue;
+    const age = parseInt(num[1], 10);
     if (age >= 1 && age <= 120) {
       fields.age = age;
+      break;
     }
   }
 
@@ -391,10 +415,27 @@ export function parseClinicalText(rawText: string, pageNumber?: number): Extract
     if (title) fields.sex = /^(?:mrs|ms|miss|smt|kum)/i.test(title[1]) ? 'female' : 'male';
   }
 
+  // Age and sex with no label, as prescriptions print them next to the name: "45/F", "45 yrs F",
+  // "45 Y / Female", "F/45". One match must give both, and the age must be 1-120, so a dose
+  // ("1/2") or a blood pressure ("130/84") can't match. Only on prescriptions (a doctor's
+  // qualifications or "Rx" on the page): elsewhere an unlabelled number is not trusted.
+  const looksLikePrescription = /\b(?:MBBS|DNB|BAMS|BHMS|Rx)\b/i.test(text);
+  if (looksLikePrescription && (!fields.sex || fields.age === undefined)) {
+    const ageFirst = text.match(/(?:^|[\s,(])(\d{1,3})\s*(?:(?:Years?|Yrs?|Y)\b\.?(?:\s*old)?\s*[/\\|,-]?|[/\\|])\s*(Male|Female|M|F)(?=$|[\s,.)])/im);
+    const sexFirst = ageFirst ? null : text.match(/(?:^|[\s,(])(Male|Female|M|F)\s*[/\\|]\s*(\d{1,3})(?=$|[\s,.)]|Y)/im);
+    const ageText = ageFirst?.[1] ?? sexFirst?.[2];
+    const sexText = ageFirst?.[2] ?? sexFirst?.[1];
+    const age = ageText ? parseInt(ageText, 10) : NaN;
+    if (sexText && age >= 1 && age <= 120) {
+      if (fields.age === undefined) fields.age = age;
+      if (!fields.sex) fields.sex = toSex(sexText);
+    }
+  }
+
   // Report Date extraction
   let reportDate: string | undefined;
   const dateMatch =
-    text.match(/(?:Report\s*Date|Collection\s*Date|Sample\s*Date|Test\s*Date|Date\s*of\s*Collection|Date\s*of\s*Report|Date)[\s.:|-]+(\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}|\d{1,2}[-\s/]+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*[-\s/]+\d{2,4}|\d{4}[-/.]\d{1,2}[-/.]\d{1,2})/i);
+    text.match(/(?:Report\s*Date|Collection\s*Date|Sample\s*Date|Test\s*Date|Date\s*of\s*Collection|Date\s*of\s*Report|Date|Collected(?:\s*On)?|Reported(?:\s*On)?)[\s.:|-]+(\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}|\d{1,2}[-\s/]+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*[-\s/]+\d{2,4}|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?\s+\d{1,2},?\s+\d{4}|\d{4}[-/.]\d{1,2}[-/.]\d{1,2})/i);
   if (dateMatch) {
     reportDate = dateMatch[1].trim();
   }
@@ -404,6 +445,10 @@ export function parseClinicalText(rawText: string, pageNumber?: number): Extract
   for (const line of text.split('\n')) {
     const trimmed = line.trim();
     if (!trimmed || trimmed.length < 3) continue;
+    // a doctor's qualifications ("MBBS, DNB, PGD (Clinical Endocrinology)") are not a facility
+    if (/\b(?:MBBS|DNB|PGD|BAMS|BHMS|BDS)\b/i.test(trimmed)) continue;
+    // nor are staff titles and test headings ("LAB TECHNICIAN", "KFT-RENAL PROFILE( clinic )")
+    if (/\btechnicians?\b|\bprofile\b|\binvestigation\s+performed\b|\bspecimen\b/i.test(trimmed)) continue;
 
     const prefixMatch = trimmed.match(/^(?:Laboratory|Lab|Hospital|Diagnostic\s*Centre?|Diagnostics|Clinic|Medical\s*Center)[\s.:|-]+([A-Za-z0-9\s&,.-]{3,40})/i);
     if (prefixMatch) {
@@ -414,10 +459,10 @@ export function parseClinicalText(rawText: string, pageNumber?: number): Extract
       }
     }
 
-    if (/(?:Hospitals?|Diagnostics?|Laborator(?:y|ies)|PathLabs?|Healthcare|Clinic|Medical\s*Center)/i.test(trimmed)) {
+    if (/(?:Hospitals?|Diagnostics?|Laborator(?:y|ies)|PathLabs?|Healthcare|Clinics?\b|Medical\s*Center)/i.test(trimmed)) {
       if (!/^(?:Report|Patient|Doctor|Normal|Result|Test|Sample|Clinical|Biological|Reference)/i.test(trimmed)) {
         if (!/^(?:Laboratory|Lab|Hospital|Diagnostic)\s*(?:Report|Summary|Investigation|Results?)$/i.test(trimmed)) {
-          facilityName = trimmed.replace(/[\s.:|-]+$/, '');
+          facilityName = trimmed.replace(/^.*\bperformed\s+at\s+/i, '').replace(/[\s.:|-]+$/, '');
           break;
         }
       }
@@ -498,7 +543,12 @@ export function parseClinicalText(rawText: string, pageNumber?: number): Extract
     String.raw`(?:${NOT_RESTING}Heart\s+Rate|Resting\s+(?:Heart\s+Rate|HR)|(?:Ventricular|Atrial)\s+Rate|^\s*Rate\b|Pulse\s+Rate|Pulse|${NOT_RESTING}\bHR\b|\bP\.?R\.?\b(?!\s*interval))`,
     'i'
   );
-  const hr = extractNumericMetric(text, hrEntity, 30, 220, (v, unit) => (unit && /^m?sec|^ms/i.test(unit) ? NaN : v));
+  // "hr" is also short for hour on blood reports ("8 hr fasting", "24 hrs urine", "2 hr PP"): those
+  // are taken out first, and a number printed with a lab unit is never a heart rate.
+  const hrText = text.replace(/\b\d+(?:[ \t]*-[ \t]*\d+)?[ \t]*-?[ \t]*(?:hrs?|hours?)\b\.?|\b(?:hrs?|hours?)[ \t]+(?:fasting|urine|post|after|sample|pp)\b/gi, ' ');
+  const hr = extractNumericMetric(hrText, hrEntity, 30, 220, (v, unit) =>
+    unit && /^m?sec|^ms|^%|^[mµu]?g\b|^(?:[mµun]?g|[mµun]?mol|m?i?u|cells?|mm)\s*\/|^f[lL]\b|^pg\b/i.test(unit) ? NaN : v
+  );
   if (hr !== undefined) {
     fields.heartRate = Math.round(hr.value);
     count++;
@@ -720,8 +770,12 @@ export function parseClinicalText(rawText: string, pageNumber?: number): Extract
     text,
     /(?:(?<![A-Za-z])Lipoprotein\s*[-–]?\s*\(?\s*a\s*\)?(?![A-Za-z0-9|])(?:\s*\[Lp\(a\)\])?|\bLp\s*\(?\s*a\s*\)?(?![A-Za-z0-9|]))/i,
     0,
-    400
+    400,
+    // nmol/L counts particles and mg/dL weighs them: there is no exact conversion, so a value in
+    // nmol/L is left out (and listed as not used) instead of being stored as mg/dL
+    (val, unit) => (unit && /^nmol/i.test(unit) ? NaN : val)
   );
+  const lpaInNmol = lpa === undefined && /(?:Lipoprotein\s*\(?\s*a\s*\)?|\bLp\s*\(?\s*a\s*\)?)[^\n]{0,60}?\d+(?:\.\d+)?\s*nmol/i.test(text);
   if (lpa !== undefined) {
     fields.lpa = Math.round(lpa.value);
     count++;
@@ -786,8 +840,10 @@ export function parseClinicalText(rawText: string, pageNumber?: number): Extract
   }
 
   // 15. Fasting Blood Glucose (mg/dL or mmol/L)
+  // "Fasting (8 hr) 91", "Post prandial 2 hrs 140": the hours are not the result
+  const sugarText = text.replace(/\(?[ \t]*\b\d{1,2}(?:[ \t]*-[ \t]*\d{1,2})?[ \t]*-?[ \t]*(?:hrs?|hours?)\b\.?[ \t]*\)?/gi, ' ');
   const fbs = extractNumericMetric(
-    text,
+    sugarText,
     /(?:Fasting\s+(?:Blood\s+|Plasma\s+)?(?:Glucose|Sugar)|(?:Blood\s+|Plasma\s+)?Glucose[,\s\-–\/(]+\s*(?:Fasting|FBS)|Glucose\s*\(\s*(?:Fasting|FBS)[^)]*\)|FBS\b|FPG\b)/i,
     30,
     600,
@@ -809,7 +865,7 @@ export function parseClinicalText(rawText: string, pageNumber?: number): Extract
 
   // 16. Postprandial Blood Glucose (PPBS) (mg/dL or mmol/L)
   const ppbs = extractNumericMetric(
-    text,
+    sugarText,
     /(?:(?:Glucose\s+)?Post\s*[-–]?\s*Prandial(?:\s+(?:Blood\s+|Plasma\s+)?(?:Glucose|Sugar))?|Glucose\s+Post\s*Prandial(?:\s*\(PPBS\))?|PPBS\b|Postprandial\s+(?:Blood\s+|Plasma\s+)?Glucose)/i,
     40,
     600,
@@ -1095,6 +1151,9 @@ export function parseClinicalText(rawText: string, pageNumber?: number): Extract
   // read as history. A negated statement ("no history of hypertension", "non-smoker") is
   // read as a stated "no".
   const REFERENCE_LINE = /(?:≥|>=|<=|≤|[<>]\s*\d|mg\s*\/\s*dl|mmol\s*\/\s*l|\d+(?:\.\d+)?\s*%|\breference\b|\binterval\b|\binterpretation\b|prediabet|pre-diabet|impaired\s+fasting|and\s+above|or\s+(?:more|higher|above))/i;
+  // General lab comments talk about patients in general, not this one ("Low HbA1c in non-diabetic
+  // patients are associated with...", "as per American Diabetes Association guidelines").
+  const LAB_COMMENT = /\bAssociation\b|\bassociated\s+with\b|\bguidelines?\b|\b(?:diabetic|hypertensive)\s+(?:patients|individuals|subjects|adults)\b|\bpatients\s+(?:with|who|having)\b/i;
   const HISTORY_NEG = /\b(?:no|not|nil|without|denies|denied|negative\s+for)\b/i;
   const LABELLED = /^\s*(?:h\/o\s+|history\s+of\s+)?(hypertension|htn|diabetes(?:\s+mellitus)?|dm|smok(?:er|ing)(?:\s+(?:status|history))?|tobacco(?:\s+use)?|family\s+history(?:\s+of\s+[a-z ]{2,30}?)?|chest\s+pain|angina)\s*[:\-–]\s*([a-z][a-z \-\/]*)/i;
   const yesNo = (v: string): boolean | undefined =>
@@ -1108,7 +1167,7 @@ export function parseClinicalText(rawText: string, pageNumber?: number): Extract
   };
   for (const raw of text.split(/\n|(?<=[.;])\s+/)) {
     const sentence = raw.replace(/\s+/g, ' ').trim();
-    if (!sentence || REFERENCE_LINE.test(sentence)) continue;
+    if (!sentence || REFERENCE_LINE.test(sentence) || LAB_COMMENT.test(sentence)) continue;
     // "Hypertension: Yes", "Smoking: Never", "Family history: Positive", "Chest pain: Typical"
     const lab = sentence.match(LABELLED);
     if (lab) {
@@ -1135,14 +1194,16 @@ export function parseClinicalText(rawText: string, pageNumber?: number): Extract
       }
       continue;
     }
+    // After "is" only words that lead to the condition may follow ("is a known diabetic"): lab
+    // comments such as "HbA1c is recommended by American Diabetes Association" are not history.
     // Narrative: "K/C/O type 2 diabetes and hypertension", "non-smoker", "typical angina"
     const neg = (m: RegExpMatchArray | null) => !!m && HISTORY_NEG.test(sentence.slice(0, m.index));
     let m: RegExpMatchArray | null;
-    if (/\b(?:non\s*-?\s*hypertensive|normotensive)\b/i.test(sentence)) setHistory('hypertension', false, sentence);
-    else if ((m = sentence.match(/\b(?:known\s+(?:case\s+of\s+)?|k\/c\/[o0]{1,2}\s+|h\/o\s+|history\s+of\s+|(?:is|known)\s+)(?:\w+\s+){0,6}?(?:systemic\s+)?(?:hypertension|hypertensive|HTN)\b|\bhypertensive\s+(?:on|since|for)\b|\bon\s+anti-?hypertensive/i)))
+    if (/\b(?:non\s*-?\s*hypertensive|not\s+(?:a\s+)?(?:known\s+)?hypertensive|normotensive)\b/i.test(sentence)) setHistory('hypertension', false, sentence);
+    else if ((m = sentence.match(/\b(?:known\s+(?:case\s+of\s+)?|k\/c\/[o0]{1,2}\s+|h\/o\s+|history\s+of\s+|known\s+)(?:\w+\s+){0,6}?(?:systemic\s+)?(?:hypertension|hypertensive|HTN)\b|\bis\s+(?:(?:a|an|also|known|case|of|and|type|1|2|I|II|hypertensive|diabetic|systemic)\s+){0,6}?(?:hypertension|hypertensive|HTN)\b|\bhypertensive\s+(?:on|since|for)\b|\bon\s+anti-?hypertensive/i)))
       setHistory('hypertension', !neg(m), sentence);
-    if (/\bnon\s*-?\s*diabetic\b/i.test(sentence)) setHistory('diabetes', false, sentence);
-    else if ((m = sentence.match(/\b(?:known\s+(?:case\s+of\s+)?|k\/c\/[o0]{1,2}\s+|h\/o\s+|history\s+of\s+|(?:is|known)\s+(?:a\s+)?)(?:\w+\s+){0,6}?(?:type\s*(?:2|II|1|I)\s+)?(?:diabetes(?:\s+mellitus)?|diabetic|T2DM|T1DM|DM)\b|\bdiabetic\s+(?:on|since|for)\b|\bon\s+(?:metformin|insulin|oral\s+hypoglyc\w*|OHAs?)\b/i)))
+    if (/\bnon\s*-?\s*diabetic\b|\bnot\s+(?:a\s+)?(?:known\s+)?diabetic\b/i.test(sentence)) setHistory('diabetes', false, sentence);
+    else if ((m = sentence.match(/\b(?:known\s+(?:case\s+of\s+)?|k\/c\/[o0]{1,2}\s+|h\/o\s+|history\s+of\s+|known\s+(?:a\s+)?)(?:\w+\s+){0,6}?(?:type\s*(?:2|II|1|I)\s+)?(?:diabetes(?:\s+mellitus)?|diabetic|T2DM|T1DM|DM)\b|\bis\s+(?:(?:a|an|also|known|case|of|and|type|1|2|I|II|hypertensive|diabetic|systemic)\s+){0,6}?(?:diabetic|T2DM|T1DM)\b|\bdiabetic\s+(?:on|since|for)\b|\bon\s+(?:metformin|insulin|oral\s+hypoglyc\w*|OHAs?)\b/i)))
       setHistory('diabetes', !neg(m), sentence);
     if (/\b(?:current|active)\s+smoker\b|\bsmokes\b|\bsmoking\s+\d+/i.test(sentence) && !HISTORY_NEG.test(sentence)) setHistory('smoking', 'current', sentence);
     else if (/\b(?:ex|former|past)\s*-?\s*smoker\b|\b(?:quit|stopped)\s+smoking\b/i.test(sentence)) setHistory('smoking', 'former', sentence);
@@ -1181,7 +1242,7 @@ export function parseClinicalText(rawText: string, pageNumber?: number): Extract
   const summaryNote = summaryMatch ? summaryMatch[1].trim().slice(0, 300) : undefined;
 
   // 23. Detect common unsupported clinical parameters and report as unmapped
-  const unmappedDetected: string[] = [];
+  const unmappedDetected: string[] = lpaInNmol ? ['Lipoprotein(a) in nmol/L (app needs mg/dL)'] : [];
   for (const testItem of COMMON_UNSUPPORTED_TESTS) {
     if (testItem.pattern.test(text)) {
       unmappedDetected.push(testItem.name);
@@ -1373,7 +1434,18 @@ export async function extractFromPdf(
     const meaningfulChars = pageText.replace(/\s+/g, '').length;
     totalTextChars += meaningfulChars;
     // If page has >= 35 characters of text content, it has readable text
-    const isScanned = meaningfulChars < 35;
+    let isScanned = meaningfulChars < 35;
+    // A page can have a typed header over a scanned or handwritten body. If the typed text gives no
+    // clinical value and the page contains an image, read the page with OCR as well.
+    if (!isScanned) {
+      const found = parseClinicalText(pageText, i).fields;
+      if (!Object.keys(found).some((k) => k !== 'patientName' && k !== 'patientId')) {
+        const ops = await page.getOperatorList();
+        isScanned = ops.fnArray.some(
+          (fn: number) => fn === pdfjsLib.OPS.paintImageXObject || fn === pdfjsLib.OPS.paintInlineImageXObject
+        );
+      }
+    }
     pageEntries.push({ pageNumber: i, text: pageText, isScanned });
   }
 
@@ -1448,7 +1520,8 @@ export async function extractFromPdf(
         throw new Error(`OCR processing failed on page ${pageNum}: ${ocrErr?.message || 'Optical character recognition error'}`);
       }
 
-      entry.text = pageOcrText;
+      // keep any typed text the page has, and add what OCR read
+      entry.text = entry.text.trim() ? `${entry.text}\n${pageOcrText}` : pageOcrText;
     }
 
     if (ocrWorker) {
@@ -1463,6 +1536,7 @@ export async function extractFromPdf(
   const allParameterDetails: ExtractedParameterDetail[] = [];
   const unmappedSet = new Set<string>();
   let fullAccumulatedText = '';
+  const unclearPages: number[] = [];
   let patientName: string | undefined;
   let patientId: string | undefined;
   let summaryNote: string | undefined;
@@ -1471,7 +1545,10 @@ export async function extractFromPdf(
 
   for (const entry of pageEntries) {
     fullAccumulatedText += `\n--- Page ${entry.pageNumber} ---\n` + entry.text;
-    const pageResult = parseClinicalText(entry.text, entry.pageNumber);
+    // a page read with OCR gets the same wrong-unit check as a photo
+    const parsedPage = parseClinicalText(entry.text, entry.pageNumber);
+    const pageResult = entry.isScanned ? dropOcrValuesWithWrongUnit(parsedPage) : parsedPage;
+    if (pageResult.qualityWarning) unclearPages.push(entry.pageNumber);
 
     if (pageResult.patientName && !patientName) {
       patientName = pageResult.patientName;
@@ -1533,6 +1610,9 @@ export async function extractFromPdf(
     parameterDetails: allParameterDetails,
     unmappedFields: Array.from(unmappedSet),
     pagesProcessed: numPages,
+    qualityWarning: unclearPages.length
+      ? `Some blood test values on page ${unclearPages.join(', ')} were unclear in the scan and were left out. Upload a clearer scan to include them.`
+      : undefined,
   };
 }
 

@@ -85,6 +85,23 @@ function nameWords(name: string): string[] {
     .filter((w) => w.length >= 2 && !/^(?:mr|mrs|ms|miss|dr|smt|shri|sri|kum|kumari|master)$/.test(w));
 }
 
+/** Same word, allowing one OCR slip ("anita" / "anlta"). */
+function similarWord(a: string, b: string): boolean {
+  if (a === b) return true;
+  if (a.length !== b.length || a.length < 4) return false;
+  return [...a].filter((ch, i) => ch !== b[i]).length <= 1;
+}
+
+/**
+ * Family members share a surname ("Anita Rao" and "Sunita Rao"). The names differ when neither
+ * first name appears in the other name. Word order ("Rao Anita"), extra middle names and
+ * initials ("A. Rao") don't count as a difference.
+ */
+function differentFirstName(a: string[], b: string[]): boolean {
+  if (a.length < 2 || b.length < 2) return false;
+  return !b.some((w) => similarWord(w, a[0])) && !a.some((w) => similarWord(w, b[0]));
+}
+
 /**
  * Reports that look like they belong to different patients. Names differ when they share
  * no word ("Anjali Rao" vs "Suresh Gowda"; "Rajesh K. Sharma" and "RAJESH SHARMA" match).
@@ -99,7 +116,7 @@ export function detectPatientMismatch(reports: ProcessedReportInput[]): string[]
   for (let i = 1; i < named.length; i++) {
     const a = nameWords(named[0].name);
     const b = nameWords(named[i].name);
-    if (a.length && b.length && !a.some((w) => b.includes(w))) {
+    if (a.length && b.length && (!a.some((w) => b.includes(w)) || differentFirstName(a, b))) {
       reasons.push(`Different names: "${named[0].name}" (${named[0].file}) and "${named[i].name}" (${named[i].file})`);
     }
   }
@@ -248,8 +265,22 @@ export function mergeExtractedReports(
 
   if (resolvedPatientName) mergedFields.patientName = resolvedPatientName;
   if (resolvedPatientId) mergedFields.patientId = resolvedPatientId;
-  if (resolvedAge !== undefined) mergedFields.age = resolvedAge;
-  if (resolvedSex) mergedFields.sex = resolvedSex;
+  // Age and sex: when reports disagree, use the value the user chose. Until one is chosen the
+  // field is left out and marked unresolved, so the first report never wins silently.
+  for (const key of ['age', 'sex'] as const) {
+    const conflict = conflicts.find(c => c.fieldKey === key);
+    if (conflict) {
+      if (conflict.resolvedValue !== undefined) {
+        (mergedFields as any)[key] = conflict.resolvedValue;
+      } else {
+        hasUnresolvedConflicts = true;
+      }
+    } else if (key === 'age') {
+      if (resolvedAge !== undefined) mergedFields.age = resolvedAge;
+    } else if (resolvedSex) {
+      mergedFields.sex = resolvedSex;
+    }
+  }
 
   // 3. Process each biomarker parameter
   const fieldKeys = Object.keys(FIELD_LABELS) as (keyof ReportFields)[];
@@ -262,8 +293,10 @@ export function mergeExtractedReports(
     if (isConflicting) {
       const conflict = conflicts.find(c => c.fieldKey === key);
       if (conflict && conflict.resolvedValue !== undefined) {
-        // User has explicitly resolved this conflict
-        (mergedFields as any)[key] = conflict.resolvedValue;
+        // User has explicitly resolved this conflict. Yes/no items (diabetes, hypertension...) are
+        // listed as "yes" / "no" text but stored as true / false: the text "no" would count as true.
+        const isYesNo = reports.some(r => typeof r.result.fields[key] === 'boolean');
+        (mergedFields as any)[key] = isYesNo ? conflict.resolvedValue === 'yes' : conflict.resolvedValue;
 
         const chosenSource = conflict.sources[conflict.selectedSourceIndex ?? 0];
         allParameterDetails.push({
