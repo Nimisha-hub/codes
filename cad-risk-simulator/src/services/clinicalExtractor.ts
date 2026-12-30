@@ -56,7 +56,7 @@ export const COMMON_UNSUPPORTED_TESTS: { name: string; pattern: RegExp }[] = [
   { name: 'Blood Urea Nitrogen (BUN)', pattern: /\b(?:Blood\s+Urea\s+Nitrogen|BUN)\b/i },
   { name: 'Serum Urea', pattern: /\b(?:Serum\s+)?Urea\b/i },
   { name: 'Serum Potassium', pattern: /\b(?:Serum\s+)?Potassium\b|\bK\+\b/i },
-  { name: 'Serum Sodium', pattern: /\b(?:Serum\s+)?Sodium\b|\bNa\+\b/i },
+  { name: 'Serum Sodium', pattern: /\b(?:Serum\s+)?Sodium\b(?!\s+(?:fluoride|nitro))|\bNa\+\b/i },
   { name: 'Serum Chloride', pattern: /\b(?:Serum\s+)?Chloride\b|\bCl-\b/i },
   { name: 'Serum Calcium', pattern: /(?<!Coronary\s+(?:Artery\s+)?)\b(?:Serum\s+)?Calcium\b(?!\s+(?:Scor|CAC|Agatston|\())/i },
   { name: 'Hemoglobin (CBC)', pattern: /(?<!Glycated\s+|Glycosylated\s+)\b(?:Total\s+)?Hemoglobin\b(?!\s*A1c|\s+variants?)/i },
@@ -841,7 +841,8 @@ export function parseClinicalText(rawText: string, pageNumber?: number): Extract
 
   // 15. Fasting Blood Glucose (mg/dL or mmol/L)
   // "Fasting (8 hr) 91", "Post prandial 2 hrs 140": the hours are not the result
-  const sugarText = text.replace(/\(?[ \t]*\b\d{1,2}(?:[ \t]*-[ \t]*\d{1,2})?[ \t]*-?[ \t]*(?:hrs?|hours?)\b\.?[ \t]*\)?/gi, ' ');
+  // (a lab may break the line inside the hours: "POST PRANDIAL (PP), 2 / HOURS , PLASMA (2 / HR) / 89 mg/dL")
+  const sugarText = text.replace(/\(?\s*(?<![\d.])\b(?:1\d|2[0-4]|[1-9])(?:\s*-\s*\d{1,2})?\s*-?\s*(?:hrs?|hours?)\b\.?\s*\)?\s*/gi, ' ');
   const fbs = extractNumericMetric(
     sugarText,
     /(?:Fasting\s+(?:Blood\s+|Plasma\s+)?(?:Glucose|Sugar)|(?:Blood\s+|Plasma\s+)?Glucose[,\s\-–\/(]+\s*(?:Fasting|FBS)|Glucose\s*\(\s*(?:Fasting|FBS)[^)]*\)|FBS\b|FPG\b)/i,
