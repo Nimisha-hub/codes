@@ -283,6 +283,56 @@ function extractNumericMetric(
   return undefined;
 }
 
+const RELATIVE = /\b(?:family|father|mother|brother|sister|parents?|siblings?|maternal|paternal|f\/h)\b/i;
+/** Words that start a statement about the patient again: "Father had MI, known hypertensive". */
+const PATIENT_AGAIN = /^\s*(?:and\s+|but\s+)?(?:k\/c\/[o0]|known\b|h\/o\b|history\s+of\b|(?:the\s+)?(?:patient|pt)\b(?!['’]s)|self\b|personal\b)/i;
+
+/**
+ * The sentence with what it says about relatives replaced by "|", at the same length:
+ * "Known hypertensive, father had heart attack" -> "Known hypertensive, |||||||||||||||||||||||".
+ * A relative's blood pressure or diabetes is then never read as the patient's, and the patient's
+ * own history in the same sentence is still read.
+ */
+function withoutRelatives(sentence: string): string {
+  if (!RELATIVE.test(sentence)) return sentence;
+  const parts = sentence.split(/([,;&+])/); // odd positions hold the list marks
+  const blank = (t: string) => t.replace(/[^,;&+]/g, '|');
+  let relative = false; // inside a list about a relative: "Family history of diabetes, hypertension"
+  let bare = false; // only the relative was named so far: "Father, known hypertensive, died of MI"
+  for (let i = 0; i < parts.length; i += 2) {
+    const part = parts[i];
+    const at = part.search(RELATIVE);
+    if (at < 0) {
+      if (relative && !bare && PATIENT_AGAIN.test(part)) relative = false;
+      if (relative) parts[i] = blank(part);
+      bare = false;
+      continue;
+    }
+    const before = part.slice(0, at);
+    const after = part.slice(at).replace(RELATIVE, '');
+    // the relative comes after the condition: "h/o diabetes in father", "diabetic mother", "DM (father)"
+    const belongs = /(?:\b(?:in|of|by|her|his|both|patient['’]s|pt['’]s|diabetic|hypertensive)|[-:(])\s*$/i.test(before) || !/[a-z]{2}/i.test(after.replace(/history|side/gi, ''));
+    if (belongs && /\w/.test(before.replace(/\b(?:no|strong|positive|significant|the|her|his)\b/gi, ''))) {
+      parts[i] = blank(part);
+      // "h/o diabetes, hypertension in father": the start of that list is about him too
+      if (!/^\s*(?:k\/c|known|h\/o|history\s+of)/i.test(part))
+        for (let j = i - 2; j >= 0 && !/\b(?:k\/c|known)/i.test(parts[j]); j -= 2) {
+          const start = /\b(?:h\/o|history\s+of)\b/i.test(parts[j]);
+          if (start) for (let k = j; k < i; k += 2) parts[k] = blank(parts[k]);
+          if (start) break;
+        }
+      relative = false;
+      continue;
+    }
+    // a "no" or "with" just before belongs to the relative: "no family history", "with father had MI"
+    const own = before.replace(/(?:\b(?:no|nil|denies|any|strong|positive|significant|with|and|but|whose|his|her|the)\s+)+$/i, '');
+    parts[i] = own + blank(part.slice(own.length));
+    relative = true;
+    bare = !/[a-z]{2}/i.test(after);
+  }
+  return parts.join('');
+}
+
 /**
  * Deterministic extraction of all supported clinical parameters from raw text.
  * When pageNumber is provided, records source page metadata for full traceability.
@@ -360,6 +410,8 @@ export function parseClinicalText(rawText: string, pageNumber?: number): Extract
     if (dob) value = value.slice(dob[0].length);
     const num = value.match(/^(\d{1,3})(?!\d)/);
     if (!num) continue;
+    // a baby's age in months, weeks or days ("8 Months") is not 8 years
+    if (/^\d{1,3}\s*(?:months?|mths?|weeks?|wks?|days?)\b/i.test(value)) continue;
     // a range ("1 - 9", "1 Yr to 10 Yrs") is a reference interval, not this patient's age
     if (/^\d{1,3}\s*(?:Y|Yr|Yrs|Years?)?\.?\s*(?:-|–|to)\s*\d/i.test(value)) continue;
     const age = parseInt(num[1], 10);
@@ -1169,7 +1221,9 @@ export function parseClinicalText(rawText: string, pageNumber?: number): Extract
   // General lab comments talk about patients in general, not this one ("Low HbA1c in non-diabetic
   // patients are associated with...", "as per American Diabetes Association guidelines").
   const LAB_COMMENT = /\bAssociation\b|\bassociated\s+with\b|\bguidelines?\b|\b(?:diabetic|hypertensive)\s+(?:patients|individuals|subjects|adults)\b|\bpatients\s+(?:with|who|having)\b/i;
-  const HISTORY_NEG = /\b(?:no|not|nil|without|denies|denied|negative\s+for)\b/i;
+  // ...unless the sentence is clearly about this patient ("Known case of HTN, associated with CKD")
+  const PATIENT_STATEMENT = /\bk\/c\/[o0]|^(?!.*\b(?:patients|Association|guidelines?)\b).*\bknown\s+case\s+of\b/i;
+  const HISTORY_NEG = /\b(?:no|not|nil|without|denies|denied|never|negative\s+for)\b/i;
   const LABELLED = /^\s*(?:h\/o\s+|history\s+of\s+)?(hypertension|htn|diabetes(?:\s+mellitus)?|dm|smok(?:er|ing)(?:\s+(?:status|history))?|tobacco(?:\s+use)?|family\s+history(?:\s+of\s+[a-z ]{2,30}?)?|chest\s+pain|angina)\s*[:\-–]\s*([a-z][a-z \-\/]*)/i;
   const yesNo = (v: string): boolean | undefined =>
     /^(?:yes|present|positive|known|k\/c\/[o0]|true|y)\b/i.test(v) ? true : /^(?:no|nil|absent|negative|none|n|false|not\s+(?:known|significant|contributory)|insignificant|non-?contributory)\b/i.test(v) ? false : undefined;
@@ -1182,7 +1236,7 @@ export function parseClinicalText(rawText: string, pageNumber?: number): Extract
   };
   for (const raw of text.split(/\n|(?<=[.;])\s+/)) {
     const sentence = raw.replace(/\s+/g, ' ').trim();
-    if (!sentence || REFERENCE_LINE.test(sentence) || LAB_COMMENT.test(sentence)) continue;
+    if (!sentence || REFERENCE_LINE.test(sentence) || (LAB_COMMENT.test(sentence) && !PATIENT_STATEMENT.test(sentence))) continue;
     // "Hypertension: Yes", "Smoking: Never", "Family history: Positive", "Chest pain: Typical"
     const lab = sentence.match(LABELLED);
     if (lab) {
@@ -1216,26 +1270,35 @@ export function parseClinicalText(rawText: string, pageNumber?: number): Extract
     // ("K/C/O HTN, no DM"). "K/C/O" / "known" starts a new statement: "No h/o DM, K/C/O HTN".
     const neg = (m: RegExpMatchArray | null) => {
       if (!m) return false;
-      const before = sentence.slice(0, m.index);
+      const before = own.slice(0, m.index);
       const scope = /^(?:k\/c|known)/i.test(m[0]) ? before.split(/[,;]|\bbut\b/i).pop()! : before;
       return HISTORY_NEG.test(scope) || HISTORY_NEG.test(m[0]);
     };
-    // the same sentence with list marks as spaces, so every item of "HTN, DM & CKD" is seen
-    const list = sentence.replace(/[,&+]/g, ' ');
-    // blood pressure or diabetes of a relative is not the patient's own
-    const aboutRelative = /\b(?:family|father|mother|brother|sister|parents?|siblings?|maternal|paternal|f\/h)\b/i.test(sentence);
+    // blood pressure or diabetes of a relative is not the patient's own: those words are blanked out
+    const own = withoutRelatives(sentence);
+    // the same text with list marks as spaces, so every item of "HTN, DM & CKD" is seen
+    const list = own.replace(/[,&+]/g, ' ');
     let m: RegExpMatchArray | null;
-    if (/\b(?:non\s*-?\s*hypertensive|not\s+(?:a\s+)?(?:known\s+)?hypertensive|normotensive)\b/i.test(sentence)) setHistory('hypertension', false, sentence);
-    else if (!aboutRelative && (m = list.match(/\b(?:known\s+(?:case\s+of\s+)?|k\/c\/[o0]{1,2}\s+|h\/o\s+|history\s+of\s+|known\s+)(?:\w+\s+){0,6}?(?:systemic\s+)?(?:hypertension|hypertensive|HTN)\b|\bis\s+(?:(?:a|an|also|known|case|of|and|type|1|2|I|II|hypertensive|diabetic|systemic)\s+){0,6}?(?:hypertension|hypertensive|HTN)\b|\bhypertensive\s+(?:on|since|for)\b|\bon\s+anti-?hypertensive/i)))
+    if (/\b(?:non\s*-?\s*hypertensive|not\s+(?:a\s+)?(?:known\s+)?hypertensive|normotensive)\b/i.test(own)) setHistory('hypertension', false, sentence);
+    else if ((m = list.match(/\b(?:known\s+(?:case\s+of\s+)?|k\/c\/[o0]{1,2}\s+|h\/o\s+|history\s+of\s+|known\s+)(?:\w+\s+){0,6}?(?:systemic\s+)?(?:hypertension|hypertensive|HTN)\b|\bis\s+(?:(?:a|an|also|known|case|of|and|type|1|2|I|II|hypertensive|diabetic|systemic)\s+){0,6}?(?:hypertension|hypertensive|HTN)\b|\bhypertensive\s+(?:on|since|for)\b|\bon\s+anti-?hypertensive/i)))
       setHistory('hypertension', !neg(m), sentence);
-    if (/\bnon\s*-?\s*diabetic\b|\bnot\s+(?:a\s+)?(?:known\s+)?diabetic\b/i.test(sentence)) setHistory('diabetes', false, sentence);
-    else if (!aboutRelative && (m = list.match(/\b(?:known\s+(?:case\s+of\s+)?|k\/c\/[o0]{1,2}\s+|h\/o\s+|history\s+of\s+|known\s+(?:a\s+)?)(?:\w+\s+){0,6}?(?:type\s*(?:2|II|1|I)\s+)?(?:diabetes(?:\s+mellitus)?|diabetic|T2DM|T1DM|DM)\b|\bis\s+(?:(?:a|an|also|known|case|of|and|type|1|2|I|II|hypertensive|diabetic|systemic)\s+){0,6}?(?:diabetic|T2DM|T1DM)\b|\bdiabetic\s+(?:on|since|for)\b|\bon\s+(?:metformin|insulin|oral\s+hypoglyc\w*|OHAs?)\b/i)))
+    if (/\bnon\s*-?\s*diabetic\b|\bnot\s+(?:a\s+)?(?:known\s+)?diabetic\b/i.test(own)) setHistory('diabetes', false, sentence);
+    else if ((m = list.match(/\b(?:known\s+(?:case\s+of\s+)?|k\/c\/[o0]{1,2}\s+|h\/o\s+|history\s+of\s+|known\s+(?:a\s+)?)(?:\w+\s+){0,6}?(?:type\s*(?:2|II|1|I)\s+)?(?:diabetes(?:\s+mellitus)?|diabetic|T2DM|T1DM|DM)\b|\bis\s+(?:(?:a|an|also|known|case|of|and|type|1|2|I|II|hypertensive|diabetic|systemic)\s+){0,6}?(?:diabetic|T2DM|T1DM)\b|\bdiabetic\s+(?:on|since|for)\b|\bon\s+(?:metformin|insulin|oral\s+hypoglyc\w*|OHAs?)\b/i)))
       setHistory('diabetes', !neg(m), sentence);
-    if (/\b(?:current|active|chronic|heavy)\s+smoker\b|^smoker(?=\s*(?:$|[,.;]|since\b|for\b|x\b))|\bsmokes\b|\bsmoking\s+\d+/i.test(sentence) && !HISTORY_NEG.test(sentence)) setHistory('smoking', 'current', sentence);
-    else if (/\b(?:ex|former|past)\s*-?\s*smoker\b|\b(?:quit|stopped)\s+smoking\b/i.test(sentence)) setHistory('smoking', 'former', sentence);
-    else if (/\bnot\s+(?:a\s+)?smoker\b|\bnon\s*-?\s*smoker\b|\bnever\s+smok\w*|\bdoes\s+not\s+smoke\b|\bden(?:ies|ied)\s+smoking\b|\bno\s+(?:h\/o\s+|history\s+of\s+)?(?:smoking|tobacco)\b/i.test(sentence)) setHistory('smoking', 'never', sentence);
+    // a "no" about something else in the sentence ("Chronic smoker, no alcohol") doesn't count
+    const smoker = own.match(/\b(?:current|active|chronic|heavy)\s+smoker\b|^smoker(?=\s*(?:$|[,.;]|since\b|for\b|x\b))|\bis\s+(?:an?\s+)?smoker\b|\bsmokes\b|\bsmoking\s+\d+/i);
+    if (smoker && !HISTORY_NEG.test(own.slice(0, smoker.index).split(/[,;]|\bbut\b/i).pop()!)) setHistory('smoking', 'current', sentence);
+    else if (/\b(?:ex|former|past)\s*-?\s*smoker\b|\b(?:quit|stopped)\s+smoking\b/i.test(own)) setHistory('smoking', 'former', sentence);
+    else if (/\bnot\s+(?:a\s+)?smoker\b|\bnon\s*-?\s*smoker\b|\bnever\s+smok\w*|\bdoes\s+not\s+smoke\b|\bden(?:ies|ied)\s+smoking\b|\bno\s+(?:h\/o\s+|history\s+of\s+)?(?:smoking|tobacco)\b/i.test(own)) setHistory('smoking', 'never', sentence);
     if ((m = sentence.match(/\bfamily\s+history\s+(?:of\s+)?(?:\w+\s+){0,2}?(?:CAD|coronary|heart\s+(?:disease|attack)|IHD|MI\b|myocardial|cardiac)|\b(?:father|mother|brother|sister|parent)\s+(?:had|has|with|died\s+of)\s+(?:an?\s+)?(?:\w+\s+){0,2}?(?:heart\s+attack|MI\b|myocardial|CAD|coronary)/i)))
-      setHistory('familyHistoryCAD', !neg(m), sentence);
+{
+      // "Not diabetic, father had MI" is a yes; "No h/o DM, HTN or family history of CAD" is a no
+      const before = sentence.slice(0, m.index);
+      const negated = /^family/i.test(m[0])
+        ? HISTORY_NEG.test(before.replace(/\bnot\s+[^,;]*[,;]/gi, '').split(/\bk\/c\/[o0]|\bknown\b/i).pop()!)
+        : HISTORY_NEG.test(before.split(/[,;]/).pop()!);
+      setHistory('familyHistoryCAD', !negated, sentence);
+    }
     if ((m = sentence.match(/\batypical\s+(?:angina|chest\s+pain)\b|\bnon-?cardiac\s+chest\s+pain\b/i))) setHistory('chestPain', neg(m) ? undefined : 'atypical', sentence);
     else if ((m = sentence.match(/\btypical\s+(?:angina|chest\s+pain)\b|\b(?:exertional|effort)\s+(?:chest\s+pain|angina)\b|\bchest\s+pain\s+on\s+exertion\b|\bstable\s+angina\b/i)))
       setHistory('chestPain', neg(m) ? 'none' : 'typical', sentence);

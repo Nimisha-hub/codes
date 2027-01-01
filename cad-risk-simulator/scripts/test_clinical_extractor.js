@@ -320,6 +320,61 @@ async function runTests() {
   assertEqual('OCR spellings of mmol/L, a stray % character, a flag or no unit are kept', [fine.fields.hdl, fine.fields.ldl, fine.fields.hba1c, fine.fields.totalCholesterol, fine.fields.triglycerides].every((v) => v !== undefined), true);
   assertEqual('nothing left out: no warning', fine.qualityWarning, undefined);
 
+  // ── Own history and a relative's in one sentence, smoking, ages, lab wording ──
+  console.log('\n--- Own history next to a relative\'s, and other wordings ---');
+  for (const [line, key, want] of [
+    ['Known hypertensive, father had heart attack','hypertension',true],
+    ['K/C/O T2DM and HTN, family history of CAD','hypertension',true],
+    ['K/C/O T2DM and HTN, family history of CAD','diabetes',true],
+    ['Known diabetic on metformin; mother diabetic','diabetes',true],
+    ['Known diabetic. Family history of diabetes','diabetes',true],
+    ['Father is a known diabetic','diabetes',undefined],
+    ['No h/o DM, HTN','hypertension',false],['No h/o DM, K/C/O HTN','hypertension',true],['K/C/O HTN, no DM','diabetes',false],
+    ['K/C/O HTN not on treatment','hypertension',true],['Known hypertensive, not compliant with medication','hypertension',true],
+    ['Known case of hypertension without diabetes','hypertension',true],['Known case of hypertension without diabetes','diabetes',false],
+    ['Known diabetic with no complications','diabetes',true],
+    ['Patient is not a known case of diabetes','diabetes',false],
+    ['Patient is a smoker','smoking','current'],['Smoker','smoking','current'],['Smoker: No','smoking','never'],['Chronic smoker, no alcohol','smoking','current'],['No alcohol. Heavy smoker','smoking','current'],
+    ['Ex-smoker, quit 2010','smoking','former'],
+    ['Age/Sex : 39 Y / F','age',39],['DOB/Age : 01-05-1987 / 39 Y','age',39],['Age : 40 Y 7 M 3 D/F','sex','female'],['Age : 40 Y 7 M 3 D/F','age',40],['Age: 8 Months','age',undefined],
+    ['Name: Mrs Asha Rao 55 years Female','age',55],['Age : 45 - Male','age',45],['Age: 60-Yrs','age',60],
+    ['Heart Rate : 72 bpm','heartRate',72],['HR 88/min','heartRate',88],['Pulse: 76 /min','heartRate',76],['Fasting 8 hr sample 91 mg/dL','heartRate',undefined],
+    ['Fasting Blood Sugar (8 hr) 91 mg/dL','fastingGlucose',91],['PPBS 2 hrs 140 mg/dL','postprandialGlucose',140],['Glucose Fasting : 12 hrs 99 mg/dL','fastingGlucose',99],['F.B.S. : 110 mg/dL','fastingGlucose',110],
+    ['Lipoprotein (a) 120 nmol/L','lpa',undefined],['Lp(a) 45 mg/dL','lpa',45],
+    ['LDL CHOLESTEROL - (DIRECT LDL) ,\nSERUM\n122.00 mg/dL','ldl',122],['LDL Cholesterol 130 mg/dL','ldl',130],['LDL/HDL Ratio 3.2','ldl',undefined],
+    ['Mother had heart attack at 52','familyHistoryCAD',true],['No family history of heart disease','familyHistoryCAD',false],['Family history of diabetes','diabetes',undefined],
+    ['Patients with diabetes should','diabetes',undefined],
+    ['Hypertensive patients on follow up. K/C/O HTN','hypertension',true],
+    ['Known case of HTN, associated with CKD','hypertension',true],
+    ['K/C/O HTN with strong family history of CAD','hypertension',true],['K/C/O HTN with strong family history of CAD','familyHistoryCAD',true],
+    ['Family history of diabetes, hypertension','hypertension',undefined],['Family history: father diabetic, mother hypertensive','diabetes',undefined],
+    ['Father, known hypertensive, died of MI','hypertension',undefined],['Father had MI, known hypertensive','hypertension',true],['Father had MI, K/C/O T2DM','diabetes',true],
+    ['Mother is a known diabetic, father hypertensive','diabetes',undefined],['H/o diabetes in father','diabetes',undefined],['H/o diabetes, hypertension in father','diabetes',undefined],['H/o diabetes, hypertension in father','hypertension',undefined],
+    ['K/C/O HTN, h/o diabetes in mother','hypertension',true],['K/C/O HTN, h/o diabetes in mother','diabetes',undefined],
+    ['No family history of CAD, known diabetic','diabetes',true],['No family history of CAD, known diabetic','familyHistoryCAD',false],['No family history, h/o HTN','hypertension',true],
+    ['Not diabetic, father had MI','familyHistoryCAD',true],['Not diabetic, family history of CAD','familyHistoryCAD',true],['No h/o DM, HTN, family history of CAD','familyHistoryCAD',false],['Not diabetic, father had MI','diabetes',false],
+    ['K/C/O DM, no family history of CAD','familyHistoryCAD',false],['K/C/O HTN; no family history of CAD','hypertension',true],
+    ['Diabetic mother, known hypertensive','hypertension',true],['Diabetic mother','diabetes',undefined],['Parents both diabetic','diabetes',undefined],
+    ['Known hypertensive, mother diabetic','hypertension',true],['Known hypertensive, mother diabetic','diabetes',undefined],
+    ['Known case of diabetes, hypertension and father had MI','hypertension',true],["Patient's father is a known diabetic",'diabetes',undefined],
+    ['Known hypertensive and diabetic with family history of heart disease','diabetes',true],['No h/o HTN, DM. Father had MI','familyHistoryCAD',true],
+    ['Hypertension since 5 years, family history of CAD','familyHistoryCAD',true],['DM (father), K/C/O HTN','hypertension',true],['Known DM, HTN (father)','diabetes',true],
+    ['Father is a smoker','smoking',undefined],['Father heavy smoker, patient is a smoker','smoking','current'],['Never smokes','smoking','never'],['Not a current smoker','smoking',undefined],['Patient is a non-smoker','smoking','never'],['Patient is an ex-smoker','smoking','former'],['Patient is not a smoker','smoking','never'],['K/C/O HTN, current smoker, no alcohol','smoking','current'],['No DM, no HTN, current smoker','smoking','current'],
+    ['Patients with known case of diabetes are associated with risk','diabetes',undefined],['HbA1c is recommended by American Diabetes Association for known case of diabetes','diabetes',undefined],
+    ['Age: 6 weeks','age',undefined],['Age: 45 Y 8 Months','age',45],['Age : 52 M','age',52],
+  ]) {
+    assertEqual(`${JSON.stringify(line)}: ${key}`, parseClinicalText(line).fields[key], want);
+  }
+
+  // ── Several blood pressure readings: resting ones only ──
+  const { readingsFromText } = await import('../src/features/bpReadings.ts');
+  const B = (t) => readingsFromText(t).map((r) => `${r.systolic}/${r.diastolic}`).join(' ');
+  assertEqual('treadmill readings are not averaged', B('BP 130/80\nBP at 3 min 170/90\nBP at 6 min 185/92'), '');
+  assertEqual('treadmill report: the resting reading is used', parseClinicalText('BP 130/80\nBP at 3 min 170/90\nBP at 6 min 185/92').fields.systolic, 130);
+  assertEqual('reading repeated after TMT is not averaged', B('BP 130/80 repeat after TMT 160/90'), '');
+  assertEqual('three resting readings', B('BP Reading 1: 148/92\n2nd BP 142/88\n3rd BP 140/86'), '148/92 142/88 140/86');
+  assertEqual('readings after resting, minutes apart', B('BP after 5 min rest 130/80\nBP 2nd reading 1 min later 134/82'), '130/80 134/82');
+
   console.log(`\n===========================================`);
   console.log(`TOTAL PASSED: ${passed}`);
   console.log(`TOTAL FAILED: ${failed}`);
