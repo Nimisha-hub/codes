@@ -27,6 +27,26 @@ const TEXT: Record<FindingStatus, string> = { normal: 'Normal', borderline: 'Bor
 /** under `mid` is normal, `mid` up to `high` is borderline, `high` and over is high */
 const upper = (v: number, mid: number, high: number): FindingStatus => (v >= high ? 'high' : v >= mid ? 'borderline' : 'normal');
 
+/** 180/120 or more: the level at which guidelines ask for prompt medical contact */
+const veryHighBp = (f: ReportFields) => (f.systolic ?? 0) >= 180 || (f.diastolic ?? 0) >= 120;
+
+/**
+ * Values that shouldn't wait for a routine visit, shown before the other next steps.
+ * Glucose levels: ADA (under 70 mg/dL is low, under 54 is seriously low).
+ */
+export function urgentValues(f: ReportFields): string[] {
+  const out: string[] = [];
+  if (veryHighBp(f))
+    out.push(
+      'Blood pressure is very high: rest for 5 minutes and measure again. If it is still this high, contact a doctor today. With chest pain, breathlessness, severe headache, weakness, or trouble seeing or speaking, get emergency care now.',
+    );
+  const sugar = Math.min(f.fastingGlucose ?? Infinity, f.postprandialGlucose ?? Infinity);
+  if (sugar < 54)
+    out.push('Blood sugar in this report is very low: contact a doctor today. If you feel shaky, sweaty or confused now, take sugar or a sweet drink and get medical help at once.');
+  else if (sugar < 70) out.push('Blood sugar is low: contact your doctor soon, especially if you take diabetes medicine.');
+  return out;
+}
+
 export function clinicalFindings(f: ReportFields, ratio: number | undefined): Finding[] {
   const out: Finding[] = [];
   const add = (
@@ -39,7 +59,7 @@ export function clinicalFindings(f: ReportFields, ratio: number | undefined): Fi
     const d = f.diastolic;
     const st: FindingStatus =
       f.systolic >= 140 || (d ?? 0) >= 90 ? 'high' : f.systolic >= 120 || (d ?? 0) >= 80 ? 'borderline' : f.systolic < 90 ? 'low' : 'normal';
-    add('vitals', 'Blood pressure', d !== undefined ? `${show(f.systolic, 0)}/${show(d, 0)}` : show(f.systolic, 0), 'mmHg', 'under 120/80', st);
+    add('vitals', 'Blood pressure', d !== undefined ? `${show(f.systolic, 0)}/${show(d, 0)}` : show(f.systolic, 0), 'mmHg', 'under 120/80', st, veryHighBp(f) ? 'Very high' : undefined);
   }
   if (f.heartRate !== undefined)
     add('vitals', 'Heart rate', show(f.heartRate, 0), 'bpm', '60 to 100', f.heartRate > 100 ? 'high' : f.heartRate < 60 ? 'low' : 'normal');
@@ -64,9 +84,9 @@ export function clinicalFindings(f: ReportFields, ratio: number | undefined): Fi
   if (f.lpa !== undefined) add('blood', 'Lipoprotein(a)', show(f.lpa), 'mg/dL', 'under 30', upper(f.lpa, 30, 50));
   if (f.hsCRP !== undefined) add('blood', 'hs-CRP', show(f.hsCRP, 2), 'mg/L', 'under 1', f.hsCRP > 3 ? 'high' : f.hsCRP >= 1 ? 'borderline' : 'normal');
   if (f.hba1c !== undefined) add('blood', 'HbA1c', show(f.hba1c), '%', 'under 5.7', upper(f.hba1c, 5.7, 6.5));
-  if (f.fastingGlucose !== undefined) add('blood', 'Fasting glucose', show(f.fastingGlucose), 'mg/dL', 'under 100', upper(f.fastingGlucose, 100, 126));
+  if (f.fastingGlucose !== undefined) add('blood', 'Fasting glucose', show(f.fastingGlucose), 'mg/dL', '70 to 99', f.fastingGlucose < 70 ? 'low' : upper(f.fastingGlucose, 100, 126), f.fastingGlucose < 54 ? 'Very low' : undefined);
   if (f.postprandialGlucose !== undefined)
-    add('blood', 'Glucose after food (2 hours)', show(f.postprandialGlucose), 'mg/dL', 'under 140', upper(f.postprandialGlucose, 140, 200));
+    add('blood', 'Glucose after food (2 hours)', show(f.postprandialGlucose), 'mg/dL', '70 to 139', f.postprandialGlucose < 70 ? 'low' : upper(f.postprandialGlucose, 140, 200), f.postprandialGlucose < 54 ? 'Very low' : undefined);
 
   // heart scan
   if (f.cac !== undefined)
@@ -132,5 +152,7 @@ export function recommendedActions(
   const unknown = history.filter((h) => h.value === undefined && h.key !== 'priorCVD');
   if (unknown.length) monitoring.push(`Tell your doctor about: ${unknown.map((h) => h.label.replace(' (history)', '').toLowerCase()).join(', ')} (not in this report).`);
   monitoring.push('For chest pain, breathlessness or fainting, get emergency care at once.');
-  return { doctor, lifestyle, monitoring };
+  // an urgent value comes first; "at your next routine visit" and "have it rechecked" are not said beside it
+  const urgent = urgentValues(f);
+  return { doctor: urgent.length ? [...urgent, ...doctor.filter((d) => !/routine visit/i.test(d) && !(veryHighBp(f) && /^Blood pressure is high/.test(d)))] : doctor, lifestyle, monitoring };
 }
