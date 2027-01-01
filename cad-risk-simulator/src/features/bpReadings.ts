@@ -60,6 +60,8 @@ export function readingsFromText(text: string): BpReading[] {
     else if (block > 0) block--;
     if (!isBp && !(block > 0 && isReading)) continue;
     if (/\b(?:peak|max(?:imum)?|exercise|recovery|stage|standing|target|goal|average|avg|mean|previous|history)\b/i.test(line)) continue;
+    // readings taken during or after a treadmill test ("BP at 3 min 170/90") are not resting ones
+    if (/\b(?:TMT|treadmill|stress|bruce|METs?)\b|\b(?:at|after)\s+\d+\s*min|\b\d+(?:st|nd|rd|th)?\s*min(?:ute)?s?\b/i.test(line) && !/\b(?:rest(?:ing)?|apart|interval|later|gap)\b/i.test(line)) continue;
     // drop the reference range: "(Normal < 120/80)", "< 120/80", "Ref: 120/80"
     const own = line.replace(/\([^)]*\)/g, ' ').replace(/(?:ref(?:erence)?|normal|range|desirable|optimal)\b.*$/i, ' ').replace(/[<>≤≥]\s*=?\s*\d{2,3}\s*\/\s*\d{2,3}/g, ' ');
     // a date such as 12/08/2026 is not a reading
