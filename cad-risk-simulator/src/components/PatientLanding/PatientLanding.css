@@ -2389,6 +2389,48 @@
   }
 }
 
+/* The upload window never grows past the screen: its content scrolls, and the buttons
+   ("Cancel", "Upload & Analyze", "Apply") stay in view at the bottom. */
+.report-modal-content {
+  --modal-pad: 28px;
+  max-height: calc(100vh - 32px);
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.report-modal-content > * {
+  flex-shrink: 0;
+}
+
+.report-modal-footer {
+  position: sticky;
+  bottom: calc(-1 * var(--modal-pad));
+  z-index: 1;
+  margin-bottom: calc(-1 * var(--modal-pad));
+  padding-top: 14px;
+  padding-bottom: var(--modal-pad);
+  background: #FFFFFF;
+}
+
+.overview-page[data-theme='dark'] .report-modal-footer {
+  background: var(--surface);
+}
+
+@media (max-width: 460px) {
+  .report-modal-content {
+    --modal-pad: 20px;
+  }
+
+  .report-modal-footer {
+    gap: 8px;
+  }
+
+  .report-modal-actions {
+    gap: 8px;
+  }
+}
+
 /* ─────────────────────────────────────────────────────────────────────────────
    Patient Overview before a report: two halves.
    Left: overview, patient consent, upload. Right: healthy heart animation.

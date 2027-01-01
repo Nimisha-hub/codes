@@ -15,6 +15,7 @@
 
 import * as pdfjsLib from 'pdfjs-dist';
 import Tesseract from 'tesseract.js';
+import { OCR_FILES } from './ocrFiles.ts';
 import type { ReportFields, PlaqueType, StenosisSeverity, ExtractedParameterDetail } from '../store/simStore';
 
 // Initialize PDF.js worker using standard URL resolution
@@ -1552,7 +1553,7 @@ export async function extractFromPdf(
   if (scannedCount > 0) {
     onProgress?.(25, `Scanned pages detected (${scannedCount} of ${numPages}). Initializing clinical OCR...`);
     try {
-      ocrWorker = await Tesseract.createWorker('eng');
+      ocrWorker = await Tesseract.createWorker('eng', undefined, OCR_FILES);
     } catch (err) {
       console.warn('Tesseract worker initialization fallback:', err);
     }
@@ -1588,7 +1589,7 @@ export async function extractFromPdf(
               const res = await ocrWorker.recognize(dataUrl);
               pageOcrText = res.data.text;
             } else {
-              const res = await Tesseract.recognize(dataUrl, 'eng');
+              const res = await Tesseract.recognize(dataUrl, 'eng', OCR_FILES);
               pageOcrText = res.data.text;
             }
           }
@@ -1606,7 +1607,7 @@ export async function extractFromPdf(
                     const res = await ocrWorker.recognize(bmp);
                     pageOcrText = res.data.text;
                   } else {
-                    const res = await Tesseract.recognize(bmp, 'eng');
+                    const res = await Tesseract.recognize(bmp, 'eng', OCR_FILES);
                     pageOcrText = res.data.text;
                   }
                 }
@@ -1739,6 +1740,7 @@ export async function extractFromImage(
 
     onProgress?.(45, 'Scanning optical characters (OCR)...');
     const ocrResult = await Tesseract.recognize(preprocessed, 'eng', {
+      ...OCR_FILES,
       logger: (m) => {
         if (m.status === 'recognizing text' && m.progress) {
           onProgress?.(45 + Math.round(m.progress * 45), `Recognizing text: ${Math.round(m.progress * 100)}%`);
