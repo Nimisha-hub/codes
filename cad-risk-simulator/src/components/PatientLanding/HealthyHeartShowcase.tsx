@@ -38,8 +38,8 @@ export function HealthyHeartShowcase() {
           <HeartPulse />
         </span>
         <div>
-          <span className="overview-healthy-heart-eyebrow">ILLUSTRATIVE ANIMATION</span>
-          <h2 id="overview-healthy-heart-title">A healthy heart</h2>
+          <span className="overview-healthy-heart-eyebrow">WELCOME TO YOUR</span>
+          <h2 id="overview-healthy-heart-title">Cardiovascular Digital Twin</h2>
         </div>
       </header>
 
@@ -73,7 +73,7 @@ export function HealthyHeartShowcase() {
       </div>
 
       <p className="overview-healthy-heart-caption">
-        Clear coronary arteries and a steady resting rhythm. Upload a report to see how your own heart compares.
+        Clear coronary arteries and a steady resting rhythm. Upload your reports to see how your own heart compares.
         This animation is not your heart.
       </p>
     </section>
