@@ -171,9 +171,9 @@ export function PatientLandingPage() {
                     <div className="overview-empty-icon-wrap">
                       <ShieldCheck className="overview-empty-icon" aria-hidden="true" />
                     </div>
-                    <h1 className="overview-empty-title">Patient Overview</h1>
+                    <h1 className="overview-empty-title">Patient Cardiovascular Intelligence Platform</h1>
                     <p className="overview-empty-desc">
-                      Upload a report to view your cardiovascular assessment.
+                      Upload your clinical reports to view your cardiovascular assessment.
                     </p>
                   </div>
 
@@ -200,7 +200,7 @@ export function PatientLandingPage() {
                       <UploadCloud aria-hidden="true" />
                     </div>
                     <div className="overview-empty-dropzone-text">
-                      <span className="overview-empty-dropzone-title">Upload a report</span>
+                      <span className="overview-empty-dropzone-title">Upload multiple reports</span>
                       <span className="overview-empty-dropzone-subtitle">
                         {consented ? 'PDF, JPG, PNG or TXT' : 'Agree to the consent above to upload'}
                       </span>
